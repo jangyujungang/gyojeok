@@ -1207,10 +1207,27 @@
         onMount: el => {
           const body = $('.sheet-body', el);
           body.style.padding = '0'; body.style.maxWidth = 'none';
+          // 검색한 뒤 [뒤로]를 누르면 주소창 안에서만 뒤로 가고 시트가 안 닫히던 문제: 주소창을 치운 뒤 닫음
+          const back = $('[data-close]', el), back2 = back.cloneNode(true);
+          back.replaceWith(back2);
+          back2.addEventListener('click', () => {
+            $('#postcode-wrap', el).innerHTML = '';
+            setTimeout(() => {
+              closeSheet();
+              setTimeout(() => { if (stack.length && stack[stack.length - 1].el === el) popSheet(); }, 700);   // 그래도 남아 있으면 직접 닫음
+            }, 0);
+          });
           new window.daum.Postcode({
             oncomplete: d => {
               const r = { zip: d.zonecode, address: d.roadAddress || d.address };
-              closeSheetThen(() => cb(r));
+              // 주소창(iframe) 안의 페이지 이동 기록이 '뒤로'를 가로채서 시트가 빈 화면으로 남던 문제:
+              // 주소창이 스스로 정리된 뒤 닫고, 그래도 안 닫히면 직접 닫음
+              let done = false;
+              const finish = () => { if (!done) { done = true; cb(r); } };
+              setTimeout(() => {
+                closeSheetThen(finish);
+                setTimeout(() => { if (!done && stack.length && stack[stack.length - 1].el === el) { popSheet(); finish(); } }, 700);
+              }, 0);
             },
             width: '100%', height: '100%'
           }).embed($('#postcode-wrap', el));
