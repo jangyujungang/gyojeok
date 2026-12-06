@@ -31,6 +31,17 @@
   const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
   let F = null, app, auth, db, me = null, sheetsToken = null, sheetsTokenAt = 0, redirectError = '';
 
+  /* 앱 확인(App Check): 요청에 "우리 앱에서 온 것" 표시를 붙입니다.
+     지금은 표시만 붙이고 막지 않습니다(시행은 콘솔에서 따로). 실패해도 앱은 그대로 동작합니다.
+     reCAPTCHA 키가 실제 주소(github.io)에서만 통하므로, 다른 주소(내 컴퓨터 시험 등)에서는 붙이지 않습니다. */
+  async function appCheck(a) {
+    if (!CFG.APP_CHECK_KEY || !/\.github\.io$/.test(location.hostname)) return;
+    try {
+      const m = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app-check.js`);
+      if (m.initializeAppCheck) m.initializeAppCheck(a, { provider: new m.ReCaptchaEnterpriseProvider(CFG.APP_CHECK_KEY), isTokenAutoRefreshEnabled: true });
+    } catch (e) { console.warn('앱 확인(App Check)을 붙이지 못했습니다(앱은 그대로 동작):', e); }
+  }
+
   async function load() {
     if (F) return F;
     const [a, au, fs] = await Promise.all([
@@ -40,6 +51,7 @@
     ]);
     F = { ...a, ...au, ...fs };
     app = F.initializeApp(CFG.FIREBASE);
+    await appCheck(app);
     auth = F.getAuth(app);
     try { await F.setPersistence(auth, F.browserLocalPersistence); } catch (e) { /* 기본값 사용 */ }
     try {
@@ -94,7 +106,9 @@
     const n = checkId(id);
     if (String(password || '').length < 6) throw new Error('처음 비밀번호는 6자 이상으로 정해 주세요.');
     const name = 'maker-' + Date.now();
-    const app2 = F.initializeApp(CFG.FIREBASE, name), auth2 = F.getAuth(app2);
+    const app2 = F.initializeApp(CFG.FIREBASE, name);
+    await appCheck(app2);
+    const auth2 = F.getAuth(app2);
     try {
       try { await F.setPersistence(auth2, F.inMemoryPersistence); } catch (e) { /* 무시 */ }
       const cred = await F.createUserWithEmailAndPassword(auth2, idEmail(n), password);
