@@ -1027,6 +1027,11 @@
     openSheet({
       title: hid ? '가족 정보 수정' : '새 가족 등록',
       body: `<form class="form" id="famForm" autocomplete="off">
+        ${hid ? '' : `<div class="card fieldset">
+          <div class="legend">${icon('users')} 등록 구분</div>
+          <div class="seg">${[['new', '새가족'], ['old', '기존 교인']].map(([k, l], i) => `<label><input type="radio" name="kind" value="${k}" ${i ? '' : 'checked'}><span>${l}</span></label>`).join('')}</div>
+          <div class="tip">교적에 빠져 있던 기존 교인을 넣을 때는 <b>기존 교인</b>을 고르세요. ‘새가족’ 표시 없이 재적으로 저장되고, 등록일은 비워 둡니다. (나중에 그분 정보 수정에서 넣을 수 있습니다)</div>
+        </div>`}
         <div class="card fieldset">
           <div class="legend">${icon('home')} 집 정보</div>
           <div class="field"><label>주소 (도로명)</label>
@@ -1087,6 +1092,7 @@
           if (removeIds.length && !confirm(`${removeIds.length}명을 교적에서 삭제합니다. 계속할까요?\n(이사·별세 등은 삭제 대신 '상태'를 바꾸는 것을 권합니다)`)) return;
 
           const district = form.district.value, group = form.group.value;
+          const missedOld = !hid && form.kind && form.kind.value === 'old', isNewcomer = !hid && !missedOld;
           const household = {
             ...h,
             id: h.id || uid('H'),
@@ -1105,7 +1111,9 @@
           const memberRows = rows.map(r => {
             const old = r.id ? mem(r.id) : null;
             const out = { ...(old || {}), ...r, id: r.id || uid('M'), householdId: household.id, phone: fmtPhone(r.phone), birth: normDate(r.birth) };
-            if (!old) { out.status = '재적'; out.regDate = today(); out.district = district; out.group = group; }
+            // 새로 넣는 분: '새 가족 등록'에서 새가족을 고르면 새가족, 기존 교인(빠진 분)을 고르거나
+            // 기존 가정에 식구를 더하는 경우(출생·결혼 등)는 재적. 빠진 기존 교인은 등록일을 비워 둠
+            if (!old) { out.status = isNewcomer ? '새가족' : '재적'; out.regDate = missedOld ? '' : today(); out.district = district; out.group = group; }
             else {
               if (!old.district || old.district === origDistrict) out.district = district;
               if (!old.group || old.group === origGroup) out.group = group;
