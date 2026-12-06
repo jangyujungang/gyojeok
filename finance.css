@@ -559,3 +559,5 @@ body.fin-mode .nav, body.fin-mode .topbar { display: none; }
 .fin-sortbar { display: inline-flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-right: 8px; }
 .fin-sortone { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .fin-sortone b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--fin-th); font-size: 12px; }
+.fin-gsteps td:first-child, .fin-gsteps th:first-child { text-align: center; width: 44px; }
+@media (max-width: 640px) { .fin-guide .fin-gsteps th:first-child, .fin-guide .fin-gsteps td:first-child { width: 44px; text-align: center; } .fin-guide .fin-gsteps td:last-child, .fin-guide .fin-gsteps th:last-child { width: 32%; } }
