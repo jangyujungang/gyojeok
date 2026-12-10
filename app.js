@@ -1831,7 +1831,7 @@
     const rest = stops.slice();
     const out = [];
     let cur = start;
-    if (!cur) { cur = rest.shift(); out.push(cur); }
+    if (!cur) { if (!rest.length) return out; cur = rest.shift(); out.push(cur); }
     while (rest.length) {
       let bi = 0, bd = Infinity;
       rest.forEach((s, i) => { const d = distKm(cur, s); if (d < bd) { bd = d; bi = i; } });
@@ -2830,6 +2830,7 @@
       </form>` : ''}
       <div class="btn-row" style="margin-top:8px">
         <button class="btn" data-reload>${icon('refresh')} 새로 불러오기</button>
+        ${FIRE && window.GyojeokFB.meter ? (mt => `<p class="tip" style="text-align:center">이번에 연 뒤 서버 읽기 ${mt.server.toLocaleString()}건 · 기기 캐시 ${mt.cache.toLocaleString()}건</p>`)(window.GyojeokFB.meter()) : ''}
         ${DEMO ? '' : `<button class="btn danger" data-logout>${icon('logout')} 로그아웃</button>`}
       </div>
       <p class="tip" style="text-align:center;margin-top:24px">교적부 · 데이터는 교회 구글 시트에만 저장됩니다</p>`;
@@ -2846,7 +2847,7 @@
       await load();
       toast('데모 데이터를 초기화했습니다');
     });
-    $('[data-reload]', v).addEventListener('click', async () => { await load(); toast('최신 데이터로 불러왔습니다'); });
+    $('[data-reload]', v).addEventListener('click', async () => { await load(true); toast('최신 데이터로 불러왔습니다'); });
     $('[data-logout]', v)?.addEventListener('click', () => { if (confirm('로그아웃할까요?')) logout(); });
     const form = $('#setForm', v);
     if (!form) return;                       // 아래는 관리자 설정
@@ -3352,10 +3353,10 @@
     showLogin(silent ? '로그인 시간이 지났습니다. 다시 로그인해 주세요.' : '');
   }
 
-  async function load() {
+  async function load(force) {
     busy(true);
     try {
-      const d = await API.call('bootstrap');
+      const d = await API.call('bootstrap', { force: !!force });
       if (d.me && d.me.needsSetup) { showSetup(d.me); return; }
       if (d.me && d.me.financeOnly) { S.me = d.me; await openFinance(d.me); return; }   // 재정부: 재정만
       S.settings = { ...DEFAULT_SETTINGS, ...(d.settings || {}) };

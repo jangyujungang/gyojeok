@@ -230,13 +230,38 @@
     }
   }
 
-  async function signOut() { await load(); me = null; myAU = undefined; sheetsToken = null; await F.signOut(auth); }
+  async function signOut() { await load(); me = null; myAU = undefined; sheetsToken = null; await F.signOut(auth); await resetCache(); }
+
+  /* ---------- 기기 캐시 비우기 (로그아웃·계정 바뀜) ----------
+   * Firestore 기기 저장(IndexedDB)과 동기화 기록(gj_sync:…)을 지움. 다른 창이 열려 있어 못 지우면 다음 시작 때 지움. */
+  async function resetCache() {
+    Object.keys(localStorage).filter(k => /^gj_(sync|finonly):/.test(k)).forEach(lsDel);
+    lsDel('gj_cache_uid');
+    known.clear();
+    try { await F.terminate(db); } catch (e) { /* 무시 */ }
+    try { await F.clearIndexedDbPersistence(db); } catch (e) { lsSet('gj_cache_dirty', '1'); }
+    await makeDb();
+  }
+  // 이 기기에서 다른 계정으로 들어왔으면 앞사람의 캐시를 먼저 비움
+  async function checkCacheOwner() {
+    const uid = auth.currentUser ? auth.currentUser.uid : '';
+    const prev = lsGet('gj_cache_uid');
+    if (prev && prev !== uid) await resetCache();
+    if (uid) lsSet('gj_cache_uid', uid);
+  }
 
   // 내 이름·권한 정하기. 담임(관리자)은 처음 들어온 허락된 계정이 등록합니다.
   async function whoami() {
     const email = mail();
+    const foKey = 'gj_finonly:' + (auth.currentUser ? auth.currentUser.uid : '');
+    const fo = Number(lsGet(foKey) || 0);
+    if (fo && Date.now() - fo < 7 * 864e5) {          // 지난번에 교적이 막혔던 계정: 7일 동안은 바로 재정으로
+      const au0 = await appUser();
+      if (!au0 || !au0.gyojeok) throw Object.assign(new Error('재정 전용 계정'), { code: 'permission-denied' });
+    }
     let owner;
-    try { owner = await F.getDoc(cfgDoc('owner')); } catch (e) { throw friendly(e); }
+    try { owner = await F.getDoc(cfgDoc('owner')); lsDel(foKey); }
+    catch (e) { if ((e && e.code || '').includes('permission')) lsSet(foKey, String(Date.now())); throw friendly(e); }
     if (!owner.exists()) return { email, needsSetup: true };
     const o = owner.data();
     if ((o.email || '').toLowerCase() === email) return { id: email, email, name: o.name || '담임목사', role: 'admin' };
@@ -257,12 +282,64 @@
       const cur = await t.get(ref);
       if (cur.exists()) throw new Error('이미 관리자가 등록되어 있습니다.');
       t.set(ref, { email, name: name || '담임목사', at: now() });
-      t.set(subDoc('staff', email), { email, name: name || '담임목사', role: 'admin', active: '1', updated: now() });
+      t.set(subDoc('staff', email), { email, name: name || '담임목사', role: 'admin', active: '1', updated: F.serverTimestamp() });
     }).catch(e => { throw friendly(e); });
   }
 
   /* ---------- 읽기 ---------- */
-  const rows = snap => snap.docs.map(d => ({ ...d.data(), id: d.id }));
+  const isTs = v => v && typeof v.toMillis === 'function';
+  const tsText = v => { const d = v.toDate(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+  const plain = (data, id) => { const o = { ...data, id }; ['updated', 'updatedAt'].forEach(k => { if (isTs(o[k])) o[k] = tsText(o[k]); }); return o; };
+  const rows = snap => snap.docs.map(d => plain(d.data(), d.id));
+
+  /* ---------- 동기화: 기기 캐시 + 바뀐 것만 ----------
+   * 하루 첫 열기(또는 [새로 불러오기], 캐시가 비었을 때)는 서버에서 전체를 받음.
+   * 그 뒤에는 기기 캐시에서 꺼내고, 서버에는 '수정 시각(서버 시계) ≥ 마지막으로 본 시각 − 5분'인 문서만 물음.
+   * 다른 기기에서 지운 문서는 members/_gyojeok/deleted 의 지움 표시로 알아냄(교적 쪽만; 재정 명단은 지우지 않음).
+   * 돌려주는 값: [{...data, id}] (수정 시각은 Timestamp 그대로) */
+  const ymdNow = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+  const OVERLAP = 5 * 60 * 1000;
+  const syncKey = name => 'gj_sync:' + (auth.currentUser ? auth.currentUser.uid : '') + ':' + name;
+  const syncLog = [];
+  function maxTs(list, field, start) { let t = start || 0; list.forEach(x => { if (isTs(x[field])) t = Math.max(t, x[field].toMillis()); }); return t; }
+  async function syncCol(name, col, field, { force = false, tombs = null } = {}) {
+    let st0 = null; try { st0 = JSON.parse(lsGet(syncKey(name))); } catch (e) { st0 = null; }
+    let mode = force ? 'full' : !st0 || st0.day !== ymdNow() ? 'full' : 'delta', list = null;
+    if (mode === 'delta') {
+      try {
+        const cached = await F.getDocsFromCache(col);
+        if (cached.size < Math.floor((st0.n || 0) * 0.9)) mode = 'full';          // 브라우저가 캐시를 지웠음
+        else {
+          const since = F.Timestamp.fromMillis(Math.max(0, (st0.last || 0) - OVERLAP));
+          const ch = await F.getDocs(F.query(col, F.where(field, '>=', since)));
+          const map = new Map(cached.docs.map(d => [d.id, d.data()]));
+          ch.docs.forEach(d => map.set(d.id, d.data()));
+          (tombs || []).forEach(t => {                                            // 다른 기기에서 지운 것
+            const cur = map.get(t.id);
+            if (cur && (!isTs(cur[field]) || cur[field].toMillis() <= t.at)) map.delete(t.id);
+          });
+          list = [...map].map(([id, data]) => ({ ...data, id }));
+          syncLog.push({ name, mode, cache: cached.size, changed: ch.size });
+        }
+      } catch (e) { mode = 'full'; }
+    }
+    if (mode === 'full') {
+      const snap = await F.getDocs(col);
+      list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+      syncLog.push({ name, mode, server: snap.size });
+    }
+    const last = maxTs(list, field, mode === 'full' ? 0 : st0.last);
+    lsSet(syncKey(name), JSON.stringify({ day: mode === 'full' ? ymdNow() : st0.day, last, n: list.length }));
+    return list;
+  }
+  // 지움 표시: 교적 문서를 지울 때 같은 묶음으로 남김 → 다른 기기가 '바뀐 것만' 물을 때 알아챔
+  const tombRef = (table, id) => F.doc(db, ...ROOT, 'deleted', table + '__' + id);
+  async function readTombs(force) {
+    const list = await syncCol('deleted', F.collection(db, ...ROOT, 'deleted'), 'updated', { force });
+    const by = {};
+    list.forEach(t => { if (t.table && t.rid) (by[t.table] = by[t.table] || []).push({ id: t.rid, at: isTs(t.updated) ? t.updated.toMillis() : 0 }); });
+    return by;
+  }
 
   // 재정 권한: financeRoles/{내 이메일} (규칙상 자기 문서만 읽을 수 있음)
   async function finRole() {
@@ -276,38 +353,47 @@
     } catch (e) { return null; }
   }
 
-  async function bootstrap() {
+  async function bootstrap(force) {
+    await checkCacheOwner();
     try { me = await whoami(); }
     catch (e) {
       // 교적(members)이 규칙에 막힌 계정 → 재정 권한이 있으면 재정만
       const r = await finRole();
       if (!r) throw e;
       me = { id: mail(), email: mail(), name: r.name || (auth.currentUser.displayName || (isIdEmail(mail()) ? idOf(mail()) : mail())), role: 'finance', finRole: r.role, financeOnly: true, idLogin: isIdEmail(mail()) };
+      meterReport('재정 전용 계정 열기');
       return { me };
     }
     if (me.needsSetup) return { me };
     if (me.role === 'admin') me.finRole = 'owner';            // 담임목사(교적 관리자) = 재정 관리자
     else { const r = await finRole(); if (r) me.finRole = r.role; }
-    const [mem, hh, vis, nts, st, staff] = await Promise.all([
-      F.getDocs(F.collection(db, 'members')),
-      F.getDocs(sub('households')),
-      F.getDocs(sub('visits')),
-      F.getDocs(sub('notes')),
-      F.getDoc(cfgDoc('settings')),
-      F.getDocs(sub('staff'))
-    ]).catch(e => { throw friendly(e); });
-    const users = rows(staff).map(u => ({ id: u.email || u.id, loginId: u.email || u.id, name: u.name, role: u.role, active: u.active || '1' }));
+    const admin = me.role === 'admin';
+    const mineQ = name => F.getDocs(F.query(sub(name), F.where('owner', '==', me.id))).then(rows);
+    let mem, hh, vis, nts, st, staff;
+    try {
+      const tombs = await readTombs(force);
+      [mem, hh, vis, nts, st, staff] = await Promise.all([
+        syncCol('members', F.collection(db, 'members'), 'updated', { force, tombs: tombs.members }).then(l => l.map(d => plain(d, d.id))),
+        syncCol('households', sub('households'), 'updated', { force, tombs: tombs.households }).then(l => l.map(d => plain(d, d.id))),
+        // 심방: 담임목사는 전체(캐시 + 바뀐 것만), 다른 분은 자기 것만 서버에 물음
+        admin ? syncCol('visits', sub('visits'), 'updated', { force, tombs: tombs.visits }).then(l => l.map(d => plain(d, d.id))) : mineQ('visits'),
+        mineQ('notes'),                                         // 메모: 누구든 자기 것만
+        F.getDoc(cfgDoc('settings')),
+        F.getDocs(sub('staff')).then(rows)
+      ]);
+    } catch (e) { throw friendly(e); }
+    const users = staff.map(u => ({ id: u.email || u.id, loginId: u.email || u.id, name: u.name, role: u.role, active: u.active || '1' }));
     const names = {}; users.forEach(u => { names[u.id] = u.name; });
     const isMine = r => (r.owner || '').toLowerCase() === me.id;
+    meterReport(force ? '교적 새로 불러오기(전체)' : '교적 열기');
     return {
       me,
       settings: st.exists() ? st.data() : {},
-      members: rows(mem).filter(m => !m.id.startsWith('_')).map(m => { remember(m); return { ...m, memberId: m.memberId || m.id }; }),
-      households: rows(hh),
-      // 심방: 내 것 (관리자는 전체), 메모: 내 것만
-      visits: rows(vis).filter(v => me.role === 'admin' || isMine(v)).map(v => ({ ...v, ownerName: names[(v.owner || '').toLowerCase()] || '' })),
-      notes: rows(nts).filter(isMine),
-      users: me.role === 'admin' ? users : []
+      members: mem.filter(m => !m.id.startsWith('_')).map(m => { remember(m); return { ...m, memberId: m.memberId || m.id }; }),
+      households: hh,
+      visits: vis.filter(v => admin || isMine(v)).map(v => ({ ...v, ownerName: names[(v.owner || '').toLowerCase()] || '' })),
+      notes: nts.filter(isMine),
+      users: admin ? users : []
     };
   }
 
@@ -474,7 +560,7 @@
     relation: v.relation || '',
     legacyId: String(v.legacyId || ''),
     active: !gone && !GONE.includes(v.status),
-    updatedAt: new Date().toISOString()
+    updatedAt: F.serverTimestamp()
   });
   const dirSig = d => [d.name, d.householdId, d.headName, d.relation, d.legacyId, d.active].join('|');
   const denied2 = e => (e && e.code || '').includes('permission');
@@ -548,17 +634,20 @@
       if (!SUB[op.table] && op.table !== 'members') throw new Error('이 표는 바꿀 수 없습니다: ' + op.table);
       if ((op.table === 'members' || op.table === 'households') && !can) throw new Error('이 일을 할 권한이 없습니다.');
       if (op.op === 'remove') {
-        (op.ids || []).forEach(id => writes.push({ ref: docRef(op.table, id), del: true }));
+        (op.ids || []).forEach(id => {
+          writes.push({ ref: docRef(op.table, id), del: true });
+          writes.push({ ref: tombRef(op.table, id), data: { table: op.table, rid: String(id), by: me.id, updated: F.serverTimestamp() } });
+        });
       } else {
         (op.rows || []).forEach(r => {
-          const row = clean({ ...r, updated: now() });
+          const row = clean({ ...r, updated: F.serverTimestamp() });
           if (op.table === 'members') row.memberId = row.memberId || row.id;   // 바뀌지 않는 고유 번호
           if (op.table === 'visits' || op.table === 'notes') {
             const o = (row.owner || '').toLowerCase();
             row.owner = !o || o === 'owner' ? me.id : o;
           }
           writes.push({ ref: docRef(op.table, row.id), data: row });
-          out[op.table].push(row);
+          out[op.table].push({ ...row, updated: now() });                    // 화면에는 글자로
         });
       }
     });
@@ -588,7 +677,7 @@
     if (me.role !== 'admin') throw new Error('이 일을 할 권한이 없습니다.');
     const email = String(u.loginId || '').trim().toLowerCase();
     if (!u.name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('이름과 구글 이메일 주소를 정확히 적어 주세요.');
-    const row = { email, name: String(u.name).trim(), role: ['admin', 'staff', 'viewer'].includes(u.role) ? u.role : 'staff', active: u.active === '0' ? '0' : '1', updated: now() };
+    const row = { email, name: String(u.name).trim(), role: ['admin', 'staff', 'viewer'].includes(u.role) ? u.role : 'staff', active: u.active === '0' ? '0' : '1', updated: F.serverTimestamp() };
     const writes = [{ ref: subDoc('staff', email), data: row }];
     if (u.id && u.id !== email) writes.push({ ref: subDoc('staff', u.id), del: true });
     await commit(writes);
@@ -695,10 +784,10 @@
     const d = await ask('bootstrap', { token });
     const own = o => { const x = String(o || '').toLowerCase(); return !x || x === 'owner' ? me.id : x; };
     const writes = [];
-    (d.members || []).forEach(m => writes.push({ ref: memberDoc(m.id), data: clean({ ...m, memberId: m.id }) }));   // 목장·구역 등 칸 그대로
-    (d.households || []).forEach(h => writes.push({ ref: subDoc('households', h.id), data: clean(h) }));
-    (d.visits || []).forEach(v => writes.push({ ref: subDoc('visits', v.id), data: clean({ ...v, owner: own(v.owner), legacyOwner: v.owner || '' }) }));
-    (d.notes || []).forEach(n => writes.push({ ref: subDoc('notes', n.id), data: clean({ ...n, owner: own(n.owner) }) }));
+    (d.members || []).forEach(m => writes.push({ ref: memberDoc(m.id), data: clean({ ...m, memberId: m.id, updated: F.serverTimestamp() }) }));   // 목장·구역 등 칸 그대로
+    (d.households || []).forEach(h => writes.push({ ref: subDoc('households', h.id), data: clean({ ...h, updated: F.serverTimestamp() }) }));
+    (d.visits || []).forEach(v => writes.push({ ref: subDoc('visits', v.id), data: clean({ ...v, owner: own(v.owner), legacyOwner: v.owner || '', updated: F.serverTimestamp() }) }));
+    (d.notes || []).forEach(n => writes.push({ ref: subDoc('notes', n.id), data: clean({ ...n, owner: own(n.owner), updated: F.serverTimestamp() }) }));
     if (d.settings) writes.push({ ref: cfgDoc('settings'), data: clean(d.settings) });
     onProgress && onProgress(`옮기는 중… (${writes.length}건)`);
     await commit(writes);
@@ -742,7 +831,7 @@
     await load();
     if (!auth.currentUser) throw Object.assign(new Error('AUTH'), { auth: true });
     switch (action) {
-      case 'bootstrap': return bootstrap();
+      case 'bootstrap': return bootstrap(!!p.force);
       case 'batch': return batch(p.ops || []);
       case 'saveSettings': return saveSettings(p.settings || {});
       case 'saveUser': return saveUser(p.user || {});
@@ -759,5 +848,9 @@
     idEmail, isIdEmail, idOf, normId, createIdUser, changeIdPassword, listAppUsers, saveAppUser, calRelay,
     isIdLogin: () => !!(auth && auth.currentUser && isIdEmail(auth.currentUser.email)),
     hasLegacyToken: () => !!legacyToken, email: () => auth && auth.currentUser && auth.currentUser.email,
-    fs: async () => { await load(); return { F, db, email: mail() }; } };   // 재정 화면(finance.js)이 쓰는 통로
+    fs: async () => { await load(); return { F, get db() { return db; }, get email() { return mail(); } }; },   // 재정 화면(finance.js)이 쓰는 통로 (캐시를 비운 뒤에도 새 db 를 보게)
+    // 재정용 교인 명단: 캐시 + 바뀐 것만 (force: 서버에서 전체)
+    syncDir: async force => { await load(); return (await syncCol('dir', F.collection(db, 'financeDirectory'), 'updatedAt', { force })).map(d => plain(d, d.id)); },
+    meter: () => ({ server: meter.server, cache: meter.cache, since: meter.since, log: syncLog.slice(-20) }),
+    _meterReport: meterReport };   // 재정 화면(finance.js)이 쓰는 통로
 })();
