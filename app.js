@@ -1119,6 +1119,11 @@
     </style></head><body>${pages.join('') || '<p style="padding:20px">인쇄할 가정이 없습니다.</p>'}</body></html>`;
   }
   // 미리 보고 인쇄: hids = 가정 ID 목록
+  function cardHeadName(hid) {
+    const ms = membersOf(hid).filter(m => !INACTIVE.includes(m.status));
+    const h = ms.find(m => m.relation === '세대주') || ms[0];
+    return h ? h.name : '이름 없음';
+  }
   function openCardPrint(hids, title = '교인카드 인쇄') {
     hids = [...new Set(hids.filter(Boolean))].filter(id => membersOf(id).some(m => !INACTIVE.includes(m.status)));
     if (!hids.length) { toast('인쇄할 가정이 없습니다.'); return; }
@@ -1131,19 +1136,30 @@
           <label class="check-line"><input type="checkbox" data-o="memo" checked> 메모 (가정 메모·교인 비고)</label>
           <label class="check-line"><input type="checkbox" data-o="photo" checked> 세대주 사진</label>
           <div class="tip">A4 가로 한 장에 두 가정씩 나옵니다. 아래 빈칸은 심방 때 손으로 적는 자리입니다.</div>
+          ${hids.length > 1 ? `<div class="legend" style="margin-top:12px">${icon('users')} 뽑을 가정 <span style="margin-left:auto;display:flex;gap:6px"><button type="button" class="btn soft sm" data-all="1">전체 선택</button><button type="button" class="btn soft sm" data-all="0">전체 해제</button></span></div>
+          ${hids.map(id => `<label class="check-line"><input type="checkbox" data-h="${esc(id)}" checked> ${esc(cardHeadName(id))} 가정</label>`).join('')}` : ''}
           <button class="btn primary block" data-print style="margin-top:10px">${icon('check')} 인쇄하기</button>
         </div>
         <iframe data-prev title="교인카드 미리보기" style="width:100%;height:70vh;border:1px solid var(--line,#ddd);border-radius:12px;background:#fff"></iframe>`,
       onMount: el => {
         const fr = $('[data-prev]', el);
-        const draw = () => { fr.srcdoc = cardsDoc(hids, o); };
+        const cnt = $('.count', el), pb = $('[data-print]', el);
+        const pick = () => { const off = new Set($$('[data-h]', el).filter(c => !c.checked).map(c => c.dataset.h)); return hids.filter(id => !off.has(id)); };
+        const draw = () => {
+          const sel = pick();
+          cnt.textContent = `${sel.length}가정 · A4 ${Math.ceil(sel.length / 2)}장`;
+          pb.disabled = !sel.length;
+          fr.srcdoc = sel.length ? cardsDoc(sel, o) : '<p style="font-family:sans-serif;color:#888;text-align:center;margin-top:40px">뽑을 가정을 하나 이상 골라 주세요.</p>';
+        };
+        $$('[data-h]', el).forEach(c => c.addEventListener('change', draw));
+        $$('[data-all]', el).forEach(b => b.addEventListener('click', () => { $$('[data-h]', el).forEach(c => { c.checked = b.dataset.all === '1'; }); draw(); }));
         $$('[data-o]', el).forEach(c => c.addEventListener('change', () => { o[c.dataset.o] = c.checked; draw(); }));
         $('[data-print]', el).addEventListener('click', () => {
           try { fr.contentWindow.focus(); fr.contentWindow.print(); }
           catch (e) {
             const w = window.open('', '_blank');
             if (!w) { toast('인쇄 창을 열지 못했습니다. 팝업 허용을 확인해 주세요.'); return; }
-            w.document.write(cardsDoc(hids, o)); w.document.close(); setTimeout(() => { try { w.print(); } catch (x) { /* 무시 */ } }, 300);
+            w.document.write(cardsDoc(pick(), o)); w.document.close(); setTimeout(() => { try { w.print(); } catch (x) { /* 무시 */ } }, 300);
           }
         });
         draw();
