@@ -667,3 +667,9 @@ body { background: var(--bg); color: var(--ink); }
 .ch-badge { background: #f3ead9; color: #8a6d3b; }
 :root[data-theme="dark"] .ch-card .vtime { color: #d9b77a; }
 :root[data-theme="dark"] .ch-badge { background: #3a3122; color: #e2c48c; }
+
+/* 생년월일 + 음력 체크 */
+.birth-line { display: flex; gap: 8px; align-items: center; }
+.birth-line .input { flex: 1; min-width: 0; }
+.birth-line .lunar { display: flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 14px; font-weight: 600; margin: 0; }
+.birth-line .lunar input { width: 18px; height: 18px; margin: 0; }

@@ -63,8 +63,9 @@
   };
   // 19650302 / 1965.3.2 / 65-03-02 → 1965-03-02
   const normDate = s => {
-    const t = String(s || '').trim();
+    const t = String(s || '').trim().replace(/\s*([.\-/])\s*/g, '$1').replace(/[.\-/]$/, '');
     if (!t) return '';
+    if (/^\d{6}$/.test(t)) return `${(Number(t.slice(0, 2)) > new Date().getFullYear() % 100 ? '19' : '20') + t.slice(0, 2)}-${t.slice(2, 4)}-${t.slice(4)}`;   // 641217 → 1964-12-17
     let m = t.match(/^(\d{4})[.\-/ ]?(\d{1,2})[.\-/ ]?(\d{1,2})$/);
     if (!m && /^\d{8}$/.test(t)) m = [t, t.slice(0, 4), t.slice(4, 6), t.slice(6)];
     if (!m) { const k = t.match(/^(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일?/); if (k) m = k; }
@@ -72,6 +73,30 @@
     if (!m) { const k = t.match(/^(\d{2})[.\-/ ]?(\d{2})[.\-/ ]?(\d{2})$/); if (k) m = [t, (Number(k[1]) > new Date().getFullYear() % 100 ? '19' : '20') + k[1], k[2], k[3]]; }
     return m ? `${m[1]}-${pad(m[2])}-${pad(m[3])}` : t;
   };
+  // 생년월일 + 음력·양력 표시: '19641217(-)', '1964.12.17 음', '641217(+)' → { date: '1964-12-17', lunar: '1' | '0' | '' }
+  // 디모데 표기: (-)·(음) = 음력, (+)·(양) = 양력
+  const splitBirth = s => {
+    let t = String(s || '').trim(), lunar = '';
+    const k = t.match(/\s*[(\[]?\s*(-|\+|음력|양력|음|양)\s*[)\]]?\s*$/);
+    if (k && t.length > k[0].length) { lunar = /^(-|음)/.test(k[1]) ? '1' : '0'; t = t.slice(0, -k[0].length).trim(); }
+    return { date: normDate(t.replace(/[.\-/ ]+$/, '')), lunar };
+  };
+  const isLunar = m => m.lunar === '1' || (m.lunar !== '0' && (/\((-|음)\)?\s*$/.test(m.birth || '') || String(m.memo || '').includes('음력 생일')));
+  const birthHtml = (b, lunar) => `<div class="birth-line"><input class="input" name="birth" inputmode="numeric" value="${esc(b ? splitBirth(b).date : '')}" placeholder="예: 19650302">
+    <label class="lunar"><input type="checkbox" name="lunar" ${lunar ? 'checked' : ''}> 음력</label></div>`;
+  // 숫자만 넣어도 1965-03-02 처럼 바로 바뀌고, 끝에 (-)·음 을 붙이면 음력에 체크
+  function bindBirth(root) {
+    $$('input[name=birth]', root).forEach(inp => {
+      const fix = force => {
+        const v = inp.value.trim(); if (!v) return;
+        const r = splitBirth(v);
+        if (r.lunar) { const c = inp.closest('.birth-line')?.querySelector('[name=lunar]'); if (c) c.checked = r.lunar === '1'; }
+        if (/^\d{4}-\d{2}-\d{2}$/.test(r.date) && (force || /^\d{8}$/.test(v) || r.lunar)) inp.value = r.date;
+      };
+      inp.addEventListener('input', () => fix(false));
+      inp.addEventListener('blur', () => fix(true));
+    });
+  }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const kakaoSearch = q => `https://map.kakao.com/link/search/${encodeURIComponent(q)}`;
   const kakaoTo = (name, lat, lng) => `https://map.kakao.com/link/to/${encodeURIComponent(String(name).replace(/,/g, ' '))},${lat},${lng}`;
@@ -480,13 +505,14 @@
     const t0 = new Date(); t0.setHours(0, 0, 0, 0);
     const out = [];
     S.members.forEach(m => {
-      if (INACTIVE.includes(m.status) || !/^\d{4}-\d{2}-\d{2}$/.test(m.birth || '')) return;
-      if (age(m.birth) < 2) return;   // 0~1세로 계산되면 생일이 잘못 들어간 경우가 대부분이라 뺌
-      const [, mm, dd] = m.birth.split('-').map(Number);
+      const bd = splitBirth(m.birth).date;     // '19641217(-)'처럼 예전에 그대로 들어간 것도 읽음
+      if (INACTIVE.includes(m.status) || !/^\d{4}-\d{2}-\d{2}$/.test(bd)) return;
+      if (age(bd) < 2) return;   // 0~1세로 계산되면 생일이 잘못 들어간 경우가 대부분이라 뺌
+      const [, mm, dd] = bd.split('-').map(Number);
       let d = new Date(t0.getFullYear(), mm - 1, dd);
       if (d < t0) d = new Date(t0.getFullYear() + 1, mm - 1, dd);
       const diff = Math.round((d - t0) / 86400000);
-      if (diff < days) out.push({ m, d, diff, lunar: /음력/.test(m.memo || '') });
+      if (diff < days) out.push({ m, d, diff, lunar: isLunar(m) });
     });
     return out.sort((a, b) => a.diff - b.diff || a.m.name.localeCompare(b.m.name, 'ko'));
   }
@@ -591,7 +617,7 @@
         ${bdays.length ? bdays.map(b => `<button class="bday" data-mid="${esc(b.m.id)}">
           <span class="bd-day ${b.diff === 0 ? 'today' : ''}">${b.diff === 0 ? '오늘' : `${b.d.getMonth() + 1}/${b.d.getDate()}`}<small>${b.diff === 0 ? '' : DOW[b.d.getDay()]}</small></span>
           <span class="bd-name">${esc(b.m.name)} <span class="muted">${esc(b.m.office || '')}</span></span>
-          ${b.lunar ? '<span class="badge orange">음력</span>' : `<span class="muted bd-age">${age(b.m.birth) + (b.diff === 0 ? 0 : 1)}세</span>`}
+          ${b.lunar ? '<span class="badge orange">음력</span>' : `<span class="muted bd-age">${age(splitBirth(b.m.birth).date) + (b.diff === 0 ? 0 : 1)}세</span>`}
         </button>`).join('') : '<div class="muted" style="padding:14px 16px">이번 주에는 생일이 없습니다.</div>'}
       </div>
 
@@ -921,7 +947,7 @@
     const addr = fullAddr(h);
     const fam = h ? membersOf(h.id) : [m];
     const vs = visitsOf(m);
-    const a = age(m.birth);
+    const a = age(splitBirth(m.birth).date);
     $('h3', el).textContent = m.name;
     const mapHref = h && h.lat ? kakaoMap(m.name + ' 댁', h.lat, h.lng) : (addr ? kakaoSearch(h.address) : '');
     $('.sheet-body', el).innerHTML = `
@@ -950,7 +976,7 @@
         <div class="row"><div class="k">휴대폰</div><div class="v">${m.phone ? `<a class="link" href="tel:${esc(digits(m.phone))}">${esc(fmtPhone(m.phone))}</a>` : '<span class="muted">-</span>'}</div></div>
         ${h && h.homePhone ? `<div class="row"><div class="k">집전화</div><div class="v"><a class="link" href="tel:${esc(digits(h.homePhone))}">${esc(fmtPhone(h.homePhone))}</a></div></div>` : ''}
         <div class="row"><div class="k">주소</div><div class="v">${addr ? `<a class="link" href="${esc(kakaoSearch(h.address))}" target="_blank" rel="noopener">${esc(addr)}</a><span class="hint">누르면 카카오맵이 열립니다</span>` : '<span class="muted">-</span>'}</div></div>
-        <div class="row"><div class="k">생년월일</div><div class="v">${m.birth ? `${esc(m.birth)}${a !== '' ? ` <span class="muted">(만 ${a}세)</span>` : ''}` : '<span class="muted">-</span>'}</div></div>
+        <div class="row"><div class="k">생년월일</div><div class="v">${m.birth ? `${esc(splitBirth(m.birth).date)}${isLunar(m) ? ' (음력)' : ''}${a !== '' ? ` <span class="muted">(만 ${a}세)</span>` : ''}` : '<span class="muted">-</span>'}</div></div>
         <div class="row"><div class="k">소그룹</div><div class="v">${esc([m.district, m.group].filter(Boolean).join(' · ')) || '<span class="muted">-</span>'}</div></div>
         <div class="row"><div class="k">등록일</div><div class="v">${esc(m.regDate) || '<span class="muted">-</span>'}</div></div>
         ${m.legacyId ? `<div class="row"><div class="k">기존 ID</div><div class="v">${esc(m.legacyId)} <span class="muted">(디모데·재정)</span></div></div>` : ''}
@@ -1021,30 +1047,35 @@
     if (!fam.length) return '';
     const head = fam.find(m => m.relation === '세대주') || fam[0];
     const rows = fam.map(m => {
-      const birth = cardDate(m.birth) + (m.birth && memoParts(m.memo).includes('음력 생일') ? '(음)' : '');
-      const note = [m.id !== head.id && m.phone ? fmtPhone(m.phone) : '', o.memo ? cardMemo(m.memo) : ''].filter(Boolean).join(' · ');
+      const birth = m.birth ? cardDate(splitBirth(m.birth).date) + (isLunar(m) ? '(음)' : '') : '';
+      const ph = m.id !== head.id && m.phone && digits(m.phone) !== digits(head.phone) ? fmtPhone(m.phone) : '';
+      const note = [ph, o.memo ? cardMemo(m.memo) : ''].filter(Boolean).join(' · ');
       return `<tr><td>${esc(cardRel(m, head))}</td><td>${esc(m.name)}</td><td>${esc(birth)}</td><td>${esc(({ 세례: '○', 입교: '입교', 유아세례: '유아', 학습: '학습' })[m.baptism] || '')}</td><td>${esc(m.office || '')}</td><td class="l">${esc(note)}</td></tr>`;
     });
-    while (rows.length < 4) rows.push('<tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>');
+    while (rows.length < 6) rows.push('<tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>');
     const lines = [];
     if (o.memo && h.memo) lines.push(...String(h.memo).split('\n'));
     if (o.visits) {
       const vs = S.visits.filter(v => v.status !== '취소' && (v.householdId === hid || String(v.memberIds || '').split(',').some(id => fam.some(m => m.id === id))))
         .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-      vs.forEach(v => lines.push([cardDate(v.date), v.type, v.status === '예정' ? '(예정)' : '', v.note ? '— ' + String(v.note).replace(/\s+/g, ' ').slice(0, 90) : ''].filter(Boolean).join(' ')));
+      const seen = new Set();
+      vs.forEach(v => {
+        const line = [cardDate(v.date), v.type, v.status === '예정' ? '(예정)' : '', v.note ? '— ' + String(v.note).replace(/\s+/g, ' ').slice(0, 90) : ''].filter(Boolean).join(' ');
+        if (!seen.has(line)) { seen.add(line); lines.push(line); }   // 같은 날 같은 심방을 식구마다 잡은 경우 한 줄로
+      });
     }
     const guide = memoGet(head.memo, '인도자');
     const photo = o.photo && head.photo ? `<img src="${esc(head.photo)}" alt="">` : '';
     return `<div class="card">
       <div class="ttl">교 인 카 드</div>
       <table class="top">
-        <colgroup><col style="width:9%"><col style="width:21%"><col style="width:9%"><col style="width:13%"><col style="width:9%"><col style="width:21%"><col style="width:18%"></colgroup>
+        <colgroup><col style="width:8%"><col style="width:19%"><col style="width:8%"><col style="width:12%"><col style="width:8%"><col style="width:23%"><col style="width:22%"></colgroup>
         <tr><th>이름</th><td>${esc(head.name)}</td><th>전화</th><td colspan="3">${esc(fmtPhone(head.phone || h.homePhone || ''))}</td><td class="ph" rowspan="3">${photo}</td></tr>
         <tr><th>주소</th><td colspan="5" class="l">${esc(fullAddr(h))}</td></tr>
         <tr><th>등록</th><td colspan="3" class="l">${esc(cardDate(head.regDate))}</td><th>인도</th><td class="l">${esc(guide)}</td></tr>
       </table>
       <table class="fam">
-        <colgroup><col style="width:9%"><col style="width:14%"><col style="width:19%"><col style="width:9%"><col style="width:10%"><col></colgroup>
+        <colgroup><col style="width:8%"><col style="width:13%"><col style="width:22%"><col style="width:7%"><col style="width:10%"><col></colgroup>
         <tr><th>관계</th><th>성 명</th><th>생년월일</th><th>세례</th><th>신급</th><th>비 고</th></tr>
         ${rows.join('')}
       </table>
@@ -1067,20 +1098,21 @@
       th,td{border:1px solid #000;border-top:0;padding:3px 4px;height:24px;font-weight:400;text-align:center;overflow:hidden;word-break:keep-all}
       th:first-child,td:first-child{border-left:0} tr>:last-child{border-right:0}
       td.l{text-align:left} .fam td.l{font-size:11px;line-height:1.25}
-      .top th{letter-spacing:0} .ph{padding:0;vertical-align:middle} .ph img{display:block;width:100%;height:72px;object-fit:cover}
+      .top th{letter-spacing:0} .top th,.top td{height:34px} .ph{padding:0;vertical-align:middle} .ph img{display:block;width:100%;height:102px;object-fit:cover}
       .memo{flex:1;padding:8px 10px;font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:keep-all}
       .foot{border-top:1px solid #000;text-align:center;font-weight:900;font-size:15px;letter-spacing:1px;padding:7px 0}
       @media screen and (max-width:560px){.card{font-size:10.5px;min-height:440px}.ttl{font-size:18px}th,td{padding:2px;height:22px;letter-spacing:-.3px}.fam td.l{font-size:9.5px}.page{padding:6px}}
       @page{size:A4 landscape;margin:8mm}
       @media print{
         body{background:#fff}
-        .page{grid-template-columns:135mm 135mm;gap:10mm;width:280mm;padding:0;height:193mm;overflow:hidden;page-break-after:always;break-after:page}
+        .page{grid-template-columns:134mm 134mm;gap:10mm;width:279mm;padding:0;height:193mm;overflow:hidden;page-break-after:always;break-after:page}
         .page:last-child{page-break-after:auto;break-after:auto}
         .card{min-height:0;height:193mm;font-size:10.5pt}
         .card.blank{display:block;visibility:hidden}
         .ttl{font-size:17pt}
         th,td{height:7mm}
-        .ph img{height:21mm}
+        .top th,.top td{height:11mm}
+        .ph img{height:33mm}
         .memo{font-size:10pt}
         .foot{font-size:12.5pt}
       }
@@ -1136,7 +1168,7 @@
         </div>
         <div class="grid2">
           <div class="field"><label>휴대폰</label><input class="input" name="phone" type="tel" inputmode="tel" value="${esc(p.phone)}" placeholder="010-0000-0000"></div>
-          <div class="field"><label>생년월일</label><input class="input" name="birth" inputmode="numeric" value="${esc(p.birth)}" placeholder="예: 19650302"></div>
+          <div class="field"><label>생년월일</label>${birthHtml(p.birth, p.id ? isLunar(p) : false)}</div>
         </div>
         <div class="grid3">
           <div class="field"><label>성별</label>${selectHtml('gender', ['남', '여'], p.gender)}</div>
@@ -1195,11 +1227,12 @@
         };
         const renumber = () => $$('.person', peopleEl).forEach((p, i) => { $('.person-head .badge', p).textContent = i + 1; });
         $$('.person', peopleEl).forEach(bindPerson);
+        bindBirth(peopleEl);
         $('[data-addp]', el).addEventListener('click', () => {
           const n = $$('.person', peopleEl).length;
           peopleEl.insertAdjacentHTML('beforeend', personBlock({}, n));
           const p = peopleEl.lastElementChild;
-          bindPerson(p);
+          bindPerson(p); bindBirth(p);
           $('[name=name]', p).focus();
         });
         $('[data-addr]', el).addEventListener('click', () => findAddress(r => {
@@ -1213,6 +1246,7 @@
           const rows = keep.map(b => {
             const o = {};
             ['name', 'relation', 'phone', 'birth', 'gender', 'office', 'baptism'].forEach(k => { o[k] = $(`[name=${k}]`, b).value.trim(); });
+            const sb = splitBirth(o.birth); o.birth = sb.date; o.lunar = sb.lunar || ($('[name=lunar]', b).checked ? '1' : '0');
             o.id = b.dataset.pid || '';
             return o;
           }).filter(o => o.name);
@@ -1239,7 +1273,7 @@
           household.name = `${headRow.name} 가정`;
           const memberRows = rows.map(r => {
             const old = r.id ? mem(r.id) : null;
-            const out = { ...(old || {}), ...r, id: r.id || uid('M'), householdId: household.id, phone: fmtPhone(r.phone), birth: normDate(r.birth) };
+            const out = { ...(old || {}), ...r, id: r.id || uid('M'), householdId: household.id, phone: fmtPhone(r.phone), birth: r.birth };
             // 새로 넣는 분: '새 가족 등록'에서 새가족을 고르면 새가족, 기존 교인(빠진 분)을 고르거나
             // 기존 가정에 식구를 더하는 경우(출생·결혼 등)는 재적. 빠진 기존 교인은 등록일을 비워 둠
             if (!old) { out.status = isNewcomer ? '새가족' : '재적'; out.regDate = missedOld ? '' : today(); out.district = district; out.group = group; }
@@ -1272,7 +1306,7 @@
           </div>
           <div class="grid2">
             <div class="field"><label>휴대폰</label><input class="input" name="phone" type="tel" value="${esc(m.phone)}"></div>
-            <div class="field"><label>생년월일</label><input class="input" name="birth" inputmode="numeric" value="${esc(m.birth)}" placeholder="예: 19650302"></div>
+            <div class="field"><label>생년월일</label>${birthHtml(m.birth, isLunar(m))}</div>
           </div>
           <div class="grid3">
             <div class="field"><label>성별</label>${selectHtml('gender', ['남', '여'], m.gender)}</div>
@@ -1298,11 +1332,13 @@
       </form>`,
       onMount: el => {
         const form = $('#memForm', el);
+        bindBirth(form);
         form.addEventListener('submit', async ev => {
           ev.preventDefault();
           const fd = Object.fromEntries(new FormData(form));
           if (!fd.name.trim()) { toast('이름을 입력해 주세요.'); return; }
-          const row = { ...m, ...fd, name: fd.name.trim(), phone: fmtPhone(fd.phone.trim()), birth: normDate(fd.birth) };
+          const sb = splitBirth(fd.birth);
+          const row = { ...m, ...fd, name: fd.name.trim(), phone: fmtPhone(fd.phone.trim()), birth: sb.date, lunar: sb.lunar || (fd.lunar ? '1' : '0') };
           const ops = [{ op: 'upsert', table: 'members', rows: [row] }];
           if (h && row.relation === '세대주') ops.push({ op: 'upsert', table: 'households', rows: [{ ...h, name: `${row.name} 가정` }] });
           await run(() => batch(ops), '저장했습니다');
