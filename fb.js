@@ -30,6 +30,11 @@
   const SUB = { households: 'households', visits: 'visits', notes: 'notes', staff: 'staff' };
   const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
   let F = null, app, auth, db, me = null, sheetsToken = null, sheetsTokenAt = 0, redirectError = '';
+  // 내 컴퓨터 시험장(에뮬레이터)에서만: localhost 이고 localStorage.__emu === '1' 일 때
+  const EMU = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (() => { try { return localStorage.getItem('__emu') === '1'; } catch (e) { return false; } })();
+  const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 무시 */ } };
+  const lsDel = k => { try { localStorage.removeItem(k); } catch (e) { /* 무시 */ } };
 
   /* 앱 확인(App Check): 요청에 "우리 앱에서 온 것" 표시를 붙입니다.
      지금은 표시만 붙이고 막지 않습니다(시행은 콘솔에서 따로). 실패해도 앱은 그대로 동작합니다.
@@ -50,14 +55,46 @@
       import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`)
     ]);
     F = { ...a, ...au, ...fs };
+    meterWrap();
     app = F.initializeApp(CFG.FIREBASE);
     await appCheck(app);
     auth = F.getAuth(app);
+    if (EMU) F.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
     try { await F.setPersistence(auth, F.browserLocalPersistence); } catch (e) { /* 기본값 사용 */ }
-    try {
-      db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
-    } catch (e) { db = F.getFirestore(app); }
+    await makeDb();
     return F;
+  }
+
+  /* 기기 저장(오프라인 캐시)을 켠 Firestore. 지난번에 비우지 못한 캐시가 있으면 쓰기 전에 먼저 비움 */
+  async function makeDb() {
+    // terminate() 뒤에는 같은 앱에 새로 만들 수 있음(캐시를 비운 뒤 다시 열 때)
+    try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }
+    catch (e) { db = F.getFirestore(app); }
+    if (EMU) { try { F.connectFirestoreEmulator(db, '127.0.0.1', 8080); } catch (e) { /* 이미 연결됨 */ } }
+    if (lsGet('gj_cache_dirty')) {
+      try { await F.clearIndexedDbPersistence(db); lsDel('gj_cache_dirty'); } catch (e) { /* 다른 창이 열려 있으면 다음에 */ }
+    }
+  }
+
+  /* ---------- 읽기 계측: 서버에서 받은 문서 수(요금이 붙는 읽기)와 기기 캐시에서 꺼낸 수 ---------- */
+  const meter = { server: 0, cache: 0, since: Date.now(), last: [] };
+  function meterAdd(label, server, n) {
+    if (server) meter.server += n; else meter.cache += n;
+    meter.last.push({ label, server, n });
+    if (meter.last.length > 60) meter.last.shift();
+  }
+  const qName = q => { try { const p = (q._query || q).path; return p ? p.segments.join('/') : (q.path || ''); } catch (e) { return ''; } };
+  function meterWrap() {
+    const gd = F.getDocs, g1 = F.getDoc, gc = F.getDocsFromCache, cnt = F.getCountFromServer;
+    F.getDocs = async q => { const s = await gd(q); s.metadata.fromCache ? meterAdd(qName(q), false, s.size) : meterAdd(qName(q), true, Math.max(1, s.size)); return s; };
+    F.getDoc = async r => { const s = await g1(r); meterAdd(r.path, !s.metadata.fromCache, 1); return s; };
+    F.getDocsFromCache = async q => { const s = await gc(q); meterAdd(qName(q), false, s.size); return s; };
+    if (cnt) F.getCountFromServer = async q => { const s = await cnt(q); meterAdd('count ' + qName(q), true, Math.max(1, Math.ceil(s.data().count / 1000))); return s; };
+  }
+  function meterReport(tag) {
+    const r = { tag, server: meter.server, cache: meter.cache };
+    console.info(`[읽기 계측] ${tag}: 서버 ${r.server}건(요금) · 캐시 ${r.cache}건(무료)`, meter.last.slice());
+    return r;
   }
 
   const sub = name => F.collection(db, ...ROOT, SUB[name]);
