@@ -251,6 +251,7 @@
   }
 
   // 내 이름·권한 정하기. 담임(관리자)은 처음 들어온 허락된 계정이 등록합니다.
+  let ownerInfo = null;                       // 담임목사 이메일·이름 (메모·심방 작성자 이름 표시용)
   async function whoami() {
     const email = mail();
     const foKey = 'gj_finonly:' + (auth.currentUser ? auth.currentUser.uid : '');
@@ -264,6 +265,7 @@
     catch (e) { if ((e && e.code || '').includes('permission')) lsSet(foKey, String(Date.now())); throw friendly(e); }
     if (!owner.exists()) return { email, needsSetup: true };
     const o = owner.data();
+    ownerInfo = { email: (o.email || '').toLowerCase(), name: o.name || '담임목사' };
     if ((o.email || '').toLowerCase() === email) return { id: email, email, name: o.name || '담임목사', role: 'admin' };
     const au = await appUser();
     if (au && au.gyojeok) return { id: email, email, name: au.name || email, role: au.gyojeok === 'staff' ? 'staff' : 'viewer', idLogin: isIdEmail(email) };
@@ -368,31 +370,31 @@
     if (me.role === 'admin') me.finRole = 'owner';            // 담임목사(교적 관리자) = 재정 관리자
     else { const r = await finRole(); if (r) me.finRole = r.role; }
     const admin = me.role === 'admin';
-    const mineQ = name => F.getDocs(F.query(sub(name), F.where('owner', '==', me.id))).then(rows);
     let mem, hh, vis, nts, st, staff;
     try {
       const tombs = await readTombs(force);
       [mem, hh, vis, nts, st, staff] = await Promise.all([
         syncCol('members', F.collection(db, 'members'), 'updated', { force, tombs: tombs.members }).then(l => l.map(d => plain(d, d.id))),
         syncCol('households', sub('households'), 'updated', { force, tombs: tombs.households }).then(l => l.map(d => plain(d, d.id))),
-        // 심방: 담임목사는 전체(캐시 + 바뀐 것만), 다른 분은 자기 것만 서버에 물음
-        admin ? syncCol('visits', sub('visits'), 'updated', { force, tombs: tombs.visits }).then(l => l.map(d => plain(d, d.id))) : mineQ('visits'),
-        mineQ('notes'),                                         // 메모: 누구든 자기 것만
+        // 심방·메모: 교적을 쓰는 분(담임목사·교역자)이 모두 같이 봄 — 캐시 + 바뀐 것만
+        syncCol('visits', sub('visits'), 'updated', { force, tombs: tombs.visits }).then(l => l.map(d => plain(d, d.id))),
+        syncCol('notes', sub('notes'), 'updated', { force, tombs: tombs.notes }).then(l => l.map(d => plain(d, d.id))),
         F.getDoc(cfgDoc('settings')),
         F.getDocs(sub('staff')).then(rows)
       ]);
     } catch (e) { throw friendly(e); }
     const users = staff.map(u => ({ id: u.email || u.id, loginId: u.email || u.id, name: u.name, role: u.role, active: u.active || '1' }));
     const names = {}; users.forEach(u => { names[u.id] = u.name; });
-    const isMine = r => (r.owner || '').toLowerCase() === me.id;
+    if (ownerInfo && !names[ownerInfo.email]) names[ownerInfo.email] = ownerInfo.name;
+    const withName = r => ({ ...r, ownerName: names[(r.owner || '').toLowerCase()] || r.authorName || '' });
     meterReport(force ? '교적 새로 불러오기(전체)' : '교적 열기');
     return {
       me,
       settings: st.exists() ? st.data() : {},
       members: mem.filter(m => !m.id.startsWith('_')).map(m => { remember(m); return { ...m, memberId: m.memberId || m.id }; }),
       households: hh,
-      visits: vis.filter(v => admin || isMine(v)).map(v => ({ ...v, ownerName: names[(v.owner || '').toLowerCase()] || '' })),
-      notes: nts.filter(isMine),
+      visits: vis.map(withName),
+      notes: nts.map(withName),
       users: admin ? users : []
     };
   }
@@ -645,6 +647,7 @@
           if (op.table === 'visits' || op.table === 'notes') {
             const o = (row.owner || '').toLowerCase();
             row.owner = !o || o === 'owner' ? me.id : o;
+            if (row.owner === me.id) row.authorName = me.name || '';      // 같이 보는 분께 작성자 이름 표시
           }
           writes.push({ ref: docRef(op.table, row.id), data: row });
           out[op.table].push({ ...row, updated: now() });                    // 화면에는 글자로

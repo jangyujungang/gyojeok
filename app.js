@@ -160,7 +160,7 @@
     token: store.get('gj_token'),
     settings: { ...DEFAULT_SETTINGS },
     households: [], members: [], visits: [], notes: [], notesOk: false,
-    me: { id: 'owner', name: '관리자', role: 'admin' }, users: [], visitScope: 'mine',
+    me: { id: 'owner', name: '관리자', role: 'admin' }, users: [], visitScope: 'all',
     view: 'home',
     filter: { q: '', district: '', group: '', office: '', status: 'active' },
     cal: null,
@@ -172,7 +172,7 @@
   const canEdit = () => S.me.role === 'admin' || S.me.role === 'staff';
   const ownerOf = r => (r && r.owner) || 'owner';
   // 지금 보이는 심방: 내 것 (관리자는 '전체 교역자'를 고르면 모두)
-  const myVisits = () => S.visits.filter(v => (isAdmin() && S.visitScope === 'all') || ownerOf(v) === S.me.id);
+  const myVisits = () => S.visits.filter(v => S.visitScope !== 'mine' || ownerOf(v) === S.me.id);   // 기본: 모두 같이 봄
   const list = k => String(S.settings[k] || DEFAULT_SETTINGS[k] || '').split(',').map(s => s.trim()).filter(Boolean);
   const hh = id => S.households.find(h => h.id === id);
   const mem = id => S.members.find(m => m.id === id);
@@ -522,7 +522,7 @@
     return `<div class="note-item k-${esc(n.kind || 'memo')} ${n.done === '1' ? 'done' : ''}" data-note="${esc(n.id)}">
       ${todo ? `<button class="chk" data-check="${esc(n.id)}" aria-label="완료 표시">${n.done === '1' ? icon('check') : ''}</button>` : `<span class="kind-dot">${esc(noteKindLabel(n.kind).slice(0, 1))}</span>`}
       <div class="nbody">
-        <div class="nt">${n.pinned === '1' ? '<span class="pin-mark">고정</span> ' : ''}${esc(n.text)}</div>
+        <div class="nt">${n.pinned === '1' ? '<span class="pin-mark">고정</span> ' : ''}${esc(n.text)}${n.owner && n.owner !== S.me.id ? ` <span class="badge gray">${esc(n.ownerName || '다른 교역자')}</span>` : ''}</div>
         <button class="note-edit" data-editnote="${esc(n.id)}">${icon('edit')} 수정</button>
       </div>
       <span class="nd">${esc(fmtShort(n.date))}</span>
@@ -936,7 +936,7 @@
   }
 
   function visitsOf(m) {
-    return S.visits.filter(v => isAdmin() || ownerOf(v) === S.me.id)
+    return S.visits
       .filter(v => String(v.memberIds || '').split(',').includes(m.id) || (!v.memberIds && v.householdId === m.householdId))
       .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
   }
@@ -1441,9 +1441,9 @@
       .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
     const upcoming = VIS.filter(x => x.date > today() && x.status === '예정').length;
     v.innerHTML = `
-      ${isAdmin() && S.users.length > 1 ? `<div class="seg" style="margin-bottom:12px">
-        <label><input type="radio" name="vscope" value="mine" ${S.visitScope !== 'all' ? 'checked' : ''}><span>내 심방</span></label>
-        <label><input type="radio" name="vscope" value="all" ${S.visitScope === 'all' ? 'checked' : ''}><span>전체 교역자</span></label></div>` : ''}
+      ${new Set(S.visits.map(ownerOf)).size > 1 ? `<div class="seg" style="margin-bottom:12px">
+        <label><input type="radio" name="vscope" value="all" ${S.visitScope !== 'mine' ? 'checked' : ''}><span>전체 교역자</span></label>
+        <label><input type="radio" name="vscope" value="mine" ${S.visitScope === 'mine' ? 'checked' : ''}><span>내 심방</span></label></div>` : ''}
       <div class="card cal">
         <div class="cal-head">
           <button class="iconbtn" data-mv="-1" aria-label="이전 달">${icon('left')}</button>
