@@ -109,7 +109,8 @@
     cross: '<line x1="12" y1="2" x2="12" y2="22"/><line x1="5" y1="8" x2="19" y2="8"/>',
     wallet: '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M21 9h-5a3 3 0 0 0 0 6h5a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1z"/><circle cx="16.5" cy="12" r=".6" fill="currentColor"/>',
     refresh: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
-    clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>'
+    clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    print: '<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>'
   };
   const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 
@@ -732,6 +733,7 @@
       </div>
       <div class="list-head">
         <div class="summary" id="summary"></div>
+        <button class="btn soft sm" id="printCards" hidden>${icon('print')} 교인카드</button>
         ${canEdit() ? `<button class="btn primary sm" id="addFamily">${icon('plus')} 가족 등록</button>` : ''}
       </div>
       <ul class="mlist" id="mlist"></ul>`;
@@ -743,6 +745,11 @@
       renderMemberList();
     }));
     $('#addFamily', v)?.addEventListener('click', () => openFamilyForm());
+    $('#printCards', v).addEventListener('click', () => {
+      const ids = [...new Set(filteredMembers().map(m => m.householdId))];
+      if (ids.length > 40 && !confirm(`${ids.length}가정(A4 ${Math.ceil(ids.length / 2)}장)입니다. 계속할까요?`)) return;
+      openCardPrint(ids, `교인카드 ${ids.length}가정`);
+    });
     renderMemberList();
   }
 
@@ -799,6 +806,7 @@
     const f = S.filter;
     const searching = f.q.trim() || f.district || f.group || f.office || f.status !== 'active' || S.showAll;
     $('#summary').style.visibility = S.members.length && !searching ? 'hidden' : '';
+    const pc = $('#printCards'); if (pc) pc.hidden = !searching || !rows.length;
     if (S.members.length && !searching) {
       const act = S.members.filter(m => !INACTIVE.includes(m.status));
       const cnt = s => act.filter(m => m.status === s).length;
@@ -950,6 +958,7 @@
       </div>
 
       <h2 class="sec">${icon('home')} 가족 <span class="count">${fam.length}명</span><span class="grow"></span>
+        <button class="btn soft sm" data-cardprint>${icon('print')} 교인카드</button>
         ${canEdit() ? `<button class="btn soft sm" data-fam>${icon('edit')} 가족 수정</button>` : ''}</h2>
       <div class="family">
         ${fam.map(f => `<div class="card fam-item ${f.id === m.id ? 'me' : ''}" data-mid="${esc(f.id)}">
@@ -973,6 +982,7 @@
       ${attendHtml(m)}`;
     $('[data-attload]', el)?.addEventListener('click', async () => { try { await loadAttend(); toast(attendSummary()); } catch (e) {} fillMember(el, id); });
     $('[data-fam]', el)?.addEventListener('click', () => openFamilyForm(m.householdId));
+    $('[data-cardprint]', el)?.addEventListener('click', () => openCardPrint([m.householdId], `${m.name} 가정 교인카드`));
     $('[data-graduate]', el)?.addEventListener('click', async () => {
       if (!confirm(`${m.name} 님의 새가족 표시를 마치고 일반 교인으로 바꿀까요?`)) return;
       await run(() => batch([{ op: 'upsert', table: 'members', rows: [{ ...m, status: '재적', newcomerEnd: today() }] }]), '새가족을 마쳤습니다');
@@ -989,6 +999,125 @@
     $$('[data-vid]', el).forEach(x => x.addEventListener('click', () => openVisitForm(x.dataset.vid)));
   }
   const statusBadge = s => `<span class="badge ${s === '완료' ? 'green' : s === '취소' ? 'gray' : 'orange'}">${esc(s || '예정')}</span>`;
+
+  /* ====================== 교인카드 인쇄 (디모데 '교인 카드' 양식) ======================
+     A4 가로 한 장에 두 가정. 심방 때 들고 가서 손으로 적을 수 있게 아래 칸을 넉넉히 비워 둡니다. */
+  const memoParts = memo => String(memo || '').split(/\s*\/\s*|\n+/).map(s => s.trim()).filter(Boolean);
+  const memoGet = (memo, key) => { const p = memoParts(memo).find(x => x.startsWith(key + ':')); return p ? p.slice(key.length + 1).trim() : ''; };
+  // 디모데에서 옮겨 올 때 자동으로 붙은 문구는 카드 비고에서 뺌
+  const CARD_AUTO = ['직분', '교인구분', '인도자', '디모데 번호', '최종심방일', '이메일', '배우자'];
+  const cardMemo = memo => memoParts(memo).filter(p => p !== '음력 생일' && !CARD_AUTO.some(k => p.startsWith(k + ':'))).join(', ');
+  const cardDate = d => { const x = String(d || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); return x ? `${x[1]}.${+x[2]}.${+x[3]}` : String(d || ''); };
+  function cardRel(m, head) {
+    if (m.id === head.id) return '본인';
+    const r = m.relation || '';
+    if (r === '배우자') return m.gender === '남' ? '남편' : m.gender === '여' ? '아내' : '배우자';
+    if (r === '자녀') return m.gender === '남' ? '아들' : m.gender === '여' ? '딸' : '자녀';
+    return r === '세대주' ? '' : r;
+  }
+  function cardHtml(hid, o) {
+    const h = hh(hid) || {};
+    const fam = membersOf(hid).filter(m => !INACTIVE.includes(m.status));
+    if (!fam.length) return '';
+    const head = fam.find(m => m.relation === '세대주') || fam[0];
+    const rows = fam.map(m => {
+      const birth = cardDate(m.birth) + (m.birth && memoParts(m.memo).includes('음력 생일') ? '(음)' : '');
+      const note = [m.id !== head.id && m.phone ? fmtPhone(m.phone) : '', o.memo ? cardMemo(m.memo) : ''].filter(Boolean).join(' · ');
+      return `<tr><td>${esc(cardRel(m, head))}</td><td>${esc(m.name)}</td><td>${esc(birth)}</td><td>${esc(({ 세례: '○', 입교: '입교', 유아세례: '유아', 학습: '학습' })[m.baptism] || '')}</td><td>${esc(m.office || '')}</td><td class="l">${esc(note)}</td></tr>`;
+    });
+    while (rows.length < 4) rows.push('<tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>');
+    const lines = [];
+    if (o.memo && h.memo) lines.push(...String(h.memo).split('\n'));
+    if (o.visits) {
+      const vs = S.visits.filter(v => v.status !== '취소' && (v.householdId === hid || String(v.memberIds || '').split(',').some(id => fam.some(m => m.id === id))))
+        .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+      vs.forEach(v => lines.push([cardDate(v.date), v.type, v.status === '예정' ? '(예정)' : '', v.note ? '— ' + String(v.note).replace(/\s+/g, ' ').slice(0, 90) : ''].filter(Boolean).join(' ')));
+    }
+    const guide = memoGet(head.memo, '인도자');
+    const photo = o.photo && head.photo ? `<img src="${esc(head.photo)}" alt="">` : '';
+    return `<div class="card">
+      <div class="ttl">교 인 카 드</div>
+      <table class="top">
+        <colgroup><col style="width:9%"><col style="width:21%"><col style="width:9%"><col style="width:13%"><col style="width:9%"><col style="width:21%"><col style="width:18%"></colgroup>
+        <tr><th>이름</th><td>${esc(head.name)}</td><th>전화</th><td colspan="3">${esc(fmtPhone(head.phone || h.homePhone || ''))}</td><td class="ph" rowspan="3">${photo}</td></tr>
+        <tr><th>주소</th><td colspan="5" class="l">${esc(fullAddr(h))}</td></tr>
+        <tr><th>등록</th><td colspan="3" class="l">${esc(cardDate(head.regDate))}</td><th>인도</th><td class="l">${esc(guide)}</td></tr>
+      </table>
+      <table class="fam">
+        <colgroup><col style="width:9%"><col style="width:14%"><col style="width:19%"><col style="width:9%"><col style="width:10%"><col></colgroup>
+        <tr><th>관계</th><th>성 명</th><th>생년월일</th><th>세례</th><th>신급</th><th>비 고</th></tr>
+        ${rows.join('')}
+      </table>
+      <div class="memo">${lines.map(l => `<div>${esc(l)}</div>`).join('')}</div>
+      <div class="foot">${esc(S.settings.cardFooter || ('한국기독교장로회 ' + S.settings.churchName))}</div>
+    </div>`;
+  }
+  function cardsDoc(hids, o) {
+    const cards = hids.map(id => cardHtml(id, o)).filter(Boolean);
+    const pages = [];
+    for (let i = 0; i < cards.length; i += 2) pages.push(`<div class="page">${cards[i]}${cards[i + 1] || '<div class="card blank"></div>'}</div>`);
+    return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>교인카드</title><style>
+      *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      body{margin:0;font-family:'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#000;background:#e9ecf1}
+      .page{display:grid;grid-template-columns:1fr;gap:14px;padding:12px}
+      .card{background:#fff;border:1.2px solid #000;display:flex;flex-direction:column;min-height:520px;font-size:12.5px}
+      .card.blank{display:none}
+      .ttl{text-align:center;font-weight:900;font-size:22px;letter-spacing:2px;padding:5px 0;border-bottom:1px solid #000}
+      table{width:100%;border-collapse:collapse;table-layout:fixed}
+      th,td{border:1px solid #000;border-top:0;padding:3px 4px;height:24px;font-weight:400;text-align:center;overflow:hidden;word-break:keep-all}
+      th:first-child,td:first-child{border-left:0} tr>:last-child{border-right:0}
+      td.l{text-align:left} .fam td.l{font-size:11px;line-height:1.25}
+      .top th{letter-spacing:0} .ph{padding:0;vertical-align:middle} .ph img{display:block;width:100%;height:72px;object-fit:cover}
+      .memo{flex:1;padding:8px 10px;font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:keep-all}
+      .foot{border-top:1px solid #000;text-align:center;font-weight:900;font-size:15px;letter-spacing:1px;padding:7px 0}
+      @media screen and (max-width:560px){.card{font-size:10.5px;min-height:440px}.ttl{font-size:18px}th,td{padding:2px;height:22px;letter-spacing:-.3px}.fam td.l{font-size:9.5px}.page{padding:6px}}
+      @page{size:A4 landscape;margin:8mm}
+      @media print{
+        body{background:#fff}
+        .page{grid-template-columns:135mm 135mm;gap:10mm;width:280mm;padding:0;height:193mm;overflow:hidden;page-break-after:always;break-after:page}
+        .page:last-child{page-break-after:auto;break-after:auto}
+        .card{min-height:0;height:193mm;font-size:10.5pt}
+        .card.blank{display:block;visibility:hidden}
+        .ttl{font-size:17pt}
+        th,td{height:7mm}
+        .ph img{height:21mm}
+        .memo{font-size:10pt}
+        .foot{font-size:12.5pt}
+      }
+    </style></head><body>${pages.join('') || '<p style="padding:20px">인쇄할 가정이 없습니다.</p>'}</body></html>`;
+  }
+  // 미리 보고 인쇄: hids = 가정 ID 목록
+  function openCardPrint(hids, title = '교인카드 인쇄') {
+    hids = [...new Set(hids.filter(Boolean))].filter(id => membersOf(id).some(m => !INACTIVE.includes(m.status)));
+    if (!hids.length) { toast('인쇄할 가정이 없습니다.'); return; }
+    const o = { visits: true, memo: true, photo: true };
+    openSheet({
+      title,
+      body: `<div class="card fieldset" style="margin-bottom:12px">
+          <div class="legend">${icon('edit')} 카드에 넣을 것 <span class="count">${hids.length}가정 · A4 ${Math.ceil(hids.length / 2)}장</span></div>
+          <label class="check-line"><input type="checkbox" data-o="visits" checked> 지난 심방 기록 (날짜·종류·내용 첫 줄)</label>
+          <label class="check-line"><input type="checkbox" data-o="memo" checked> 메모 (가정 메모·교인 비고)</label>
+          <label class="check-line"><input type="checkbox" data-o="photo" checked> 세대주 사진</label>
+          <div class="tip">A4 가로 한 장에 두 가정씩 나옵니다. 아래 빈칸은 심방 때 손으로 적는 자리입니다.</div>
+          <button class="btn primary block" data-print style="margin-top:10px">${icon('check')} 인쇄하기</button>
+        </div>
+        <iframe data-prev title="교인카드 미리보기" style="width:100%;height:70vh;border:1px solid var(--line,#ddd);border-radius:12px;background:#fff"></iframe>`,
+      onMount: el => {
+        const fr = $('[data-prev]', el);
+        const draw = () => { fr.srcdoc = cardsDoc(hids, o); };
+        $$('[data-o]', el).forEach(c => c.addEventListener('change', () => { o[c.dataset.o] = c.checked; draw(); }));
+        $('[data-print]', el).addEventListener('click', () => {
+          try { fr.contentWindow.focus(); fr.contentWindow.print(); }
+          catch (e) {
+            const w = window.open('', '_blank');
+            if (!w) { toast('인쇄 창을 열지 못했습니다. 팝업 허용을 확인해 주세요.'); return; }
+            w.document.write(cardsDoc(hids, o)); w.document.close(); setTimeout(() => { try { w.print(); } catch (x) { /* 무시 */ } }, 300);
+          }
+        });
+        draw();
+      }
+    });
+  }
 
   /* ====================== 2. 가족(세대) 등록·수정 ====================== */
   const statusLabel = st => st === '재적' ? '일반 교인' : st;
@@ -1279,6 +1408,7 @@
       <div class="btn-row" style="margin-bottom:12px">
         <button class="btn primary" data-new>${icon('plus')} 심방 잡기</button>
         <button class="btn soft" data-route ${dayList.length ? '' : 'disabled'}>${icon('map')} 동선 보기</button>
+        <button class="btn soft" data-daycards ${dayList.some(x => x.status !== '취소') ? '' : 'disabled'}>${icon('print')} 교인카드</button>
       </div>
       ${churchBlock(sel, '이날 교회 일정')}
       <div class="vlist">
@@ -1298,6 +1428,8 @@
     $('[data-today]', v)?.addEventListener('click', () => { S.cal = null; renderView(); });
     $('[data-new]', v).addEventListener('click', () => openVisitForm(null, { date: sel }));
     $('[data-route]', v).addEventListener('click', () => { S.mapDate = sel; go('map'); });
+    $('[data-daycards]', v)?.addEventListener('click', () => openCardPrint(
+      dayList.filter(x => x.status !== '취소').map(x => x.householdId || (visitTarget(x).first || {}).householdId), `${fmtDay(sel)} 심방 교인카드`));
     bindVisitCards(v);
     setTimeout(chRefresh, 0);
   }
