@@ -40,7 +40,7 @@
     ['family', '가족단위검색(기부금증명서)'], ['sign', '결재란설정']
   ];
   const MENU_YEAR = [['closeMonth', '1.결산월설정'], ['incomeItems', '2.수입항목설정'], ['expenseItems', '3.지출항목설정'], ['budget', '4.예산']];
-  const MENU_ADMIN = [['guide', '📖 사용 설명서'], ['dir', '교인 찾기'], ['import', '옛 자료 가져오기', 'manage'], ['roles', '사용자 권한 관리', 'owner'], ['password', '비밀번호 바꾸기', 'idlogin'], ['security', '보안 점검'], ['theme', '화면 테마'], ['install', '휴대폰 홈 화면에 추가']];
+  const MENU_ADMIN = [['guide', '📖 사용 설명서'], ['dir', '교인 찾기'], ['import', '옛 자료 가져오기', 'manage'], ['roles', '사용자 권한 관리', 'owner'], ['password', '비밀번호 바꾸기', 'idlogin'], ['security', '보안 점검'], ['verify', '합계 대조 점검', 'manage'], ['theme', '화면 테마'], ['install', '휴대폰 홈 화면에 추가']];
   const STAGE = {};
   const PAY_CHANNELS = ['계좌이체', '현금', '카드', '자동이체'];
   const SIGN_DEFAULT = ['담임목사', '재정부장', '회계', '결제자'];
@@ -154,12 +154,12 @@
     return names.length > 1 ? names[0] + ' ' + names[names.length - 1] : names[0];
   };
 
+  // 재정용 교인 명단: 기기 캐시 + 바뀐 것만 서버에 물음(fb.js syncDir). 10분 안에는 다시 묻지 않음. force: 서버에서 전체
   async function loadDir(force) {
     if (st.dir && !force && Date.now() - st.dirAt < 10 * 60 * 1000) return st.dir;
-    const { F, db } = await fs();
     try {
-      const snap = await F.getDocs(F.collection(db, 'financeDirectory'));
-      st.dir = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+      if (O.fb.syncDir) st.dir = await O.fb.syncDir(!!force);
+      else { const { F, db } = await fs(); st.dir = (await F.getDocs(F.collection(db, 'financeDirectory'))).docs.map(d => ({ ...d.data(), id: d.id })); }   // 예전 fb.js
       st.dirAt = Date.now();
     } catch (e) {
       throw new Error(denied(e) ? '재정용 교인 명단을 읽을 수 없습니다. (financeDirectory 보안 규칙이 아직 없거나, 이 계정에 재정 권한이 없습니다)' : '교인 명단을 읽지 못했습니다: ' + e.message);
@@ -445,11 +445,11 @@
   function render() {
     const m = $('#finMain');
     if (!m) return;
-    if (!st.books.length && !['dir', 'roles', 'password', 'guide', 'theme', 'security', 'install', 'donors'].includes(st.view)) {
+    if (!st.books.length && !['dir', 'roles', 'password', 'guide', 'theme', 'security', 'verify', 'install', 'donors'].includes(st.view)) {
       m.innerHTML = `${title('재정')}<div class="fin-panel">아직 회계가 만들어지지 않았습니다. 재정부장이나 담임목사가 재정 화면을 한 번 열면 기본 회계가 만들어집니다.</div>${footer()}`;
       return;
     }
-    const views = { import: viewImport, expense: viewExpense, journal: m2 => viewLedger(m2, 'journal'), cashbook: m2 => viewLedger(m2, 'cash'), weekly: m2 => viewAgg(m2, 'week'), monthly: m2 => viewAgg(m2, 'month'), family: viewFamily, period: viewReport, budget: viewBudget, sign: viewSign, income: viewIncome, incomeSearch: viewSearch, incomeItems: m2 => viewItems(m2, 'in'), expenseItems: m2 => viewItems(m2, 'out'), closeMonth: viewCloseMonth, password: viewPassword, guide: viewGuide, theme: viewTheme, dir: viewDir, donors: viewDonors, security: viewSecurity, install: viewInstall };
+    const views = { import: viewImport, expense: viewExpense, journal: m2 => viewLedger(m2, 'journal'), cashbook: m2 => viewLedger(m2, 'cash'), weekly: m2 => viewAgg(m2, 'week'), monthly: m2 => viewAgg(m2, 'month'), family: viewFamily, period: viewReport, budget: viewBudget, sign: viewSign, income: viewIncome, incomeSearch: viewSearch, incomeItems: m2 => viewItems(m2, 'in'), expenseItems: m2 => viewItems(m2, 'out'), closeMonth: viewCloseMonth, password: viewPassword, guide: viewGuide, theme: viewTheme, dir: viewDir, donors: viewDonors, security: viewSecurity, verify: viewVerify, install: viewInstall };
     if (st.view === 'roles' && isOwner()) return viewRoles(m);
     if (views[st.view]) return views[st.view](m);
     const all = MENU_MAIN.concat(MENU_YEAR, MENU_ADMIN);
@@ -3014,6 +3014,120 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       out.innerHTML = `<div class="fin-panel ${open ? 'fin-err' : ''}"><b>${fin ? (open === 0 ? '교적 원본은 모두 막혀 있습니다.' : `주의: 교적 원본 ${open}곳이 이 계정에 열려 있습니다. 규칙을 확인해 주세요.`) : open ? `주의: 교역자 계정에도 열리면 안 되는 곳 ${open}곳이 열려 있습니다. 규칙을 확인해 주세요.` : `교역자 계정이라 교적 ${gyoOpen}곳이 열려 있습니다 (정상). 나머지는 막혀 있습니다.`}</b></div>
         <table class="fin-list fin-sec"><thead><tr><th>읽어 본 곳</th><th>결과</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
     });
+  }
+
+
+  /* ====================== 합계 대조 점검 ======================
+   * 읽는 방식을 바꾼 뒤에도 재정 숫자가 1원까지 같은지 확인하는 도구 (재정부장·담임목사)
+   * - 최근 4개 회계연도: 수입 합계 · 지출 합계 · 헌금 종류(항목)별 합계 · 헌금인별 연간 합계 · 가족(세대)별 연간 합계 · 문서 수(count)
+   * - 교인 명단은 두 방법으로 읽어 비교: ① 예전 방식(서버에서 전체) ② 새 방식(캐시 + 바뀐 것만)
+   * - [기준값 저장]은 이 기기에만 저장(서버에 올리지 않음). [대조]는 지금 값을 기준값과 1원 단위로 비교 */
+  const VKEY = 'gj_fin_verify_base';
+  async function verifyCompute(onStep) {
+    const { F, db } = await fs();
+    const fy0 = fyOf(today()), fys = [fy0 - 3, fy0 - 2, fy0 - 1, fy0];
+    onStep('교인 명단을 두 방법으로 읽는 중…');
+    const oldSnap = await F.getDocs(F.collection(db, 'financeDirectory'));
+    const dirOld = new Map(oldSnap.docs.map(d => [d.id, d.data()]));
+    const dirNewList = O.fb.syncDir ? await O.fb.syncDir(false) : oldSnap.docs.map(d => ({ ...d.data(), id: d.id }));   // 예전 fb.js 에서는 같은 값
+    const dirNew = new Map(dirNewList.map(d => [d.id, d]));
+    const F7 = ['name', 'householdId', 'headName', 'relation', 'legacyId', 'active'];
+    const dirDiff = [];
+    new Set([...dirOld.keys(), ...dirNew.keys()]).forEach(id => {
+      const a = dirOld.get(id), b = dirNew.get(id);
+      if (!a || !b) { dirDiff.push({ id, why: !a ? '새 방식에만 있음' : '새 방식에 없음' }); return; }
+      const f = F7.find(k => String(a[k] ?? '') !== String(b[k] ?? ''));
+      if (f) dirDiff.push({ id, why: f + ' 다름' });
+    });
+    const years = {};
+    for (const fy of fys) {
+      onStep(`${fy} 회계연도 기록을 읽는 중…`);
+      const [a, b] = fyRange(fy);
+      const y = { inSum: 0, outSum: 0, byBook: {}, byCode: {}, byPerson: {}, famOld: {}, famNew: {}, read: 0, deleted: 0, count: null, countOut: null };
+      for (const bk of st.books) {
+        const snap = await F.getDocs(F.query(F.collection(db, 'finance', bk.id, 'entries'), F.where('date', '>=', a), F.where('date', '<=', b)));
+        y.read += snap.size;
+        snap.docs.forEach(d => {
+          const e = d.data();
+          if (e.deleted) { y.deleted++; return; }
+          const amt = Number(e.amount) || 0, kind = e.kind || 'in';
+          const bb = y.byBook[bk.id] = y.byBook[bk.id] || { in: 0, out: 0 };
+          bb[kind] += amt;
+          if (kind === 'out') { y.outSum += amt; return; }
+          y.inSum += amt;
+          const ck = bk.id + '|' + e.code; y.byCode[ck] = (y.byCode[ck] || 0) + amt;
+          const pk = e.memberId ? 'm:' + e.memberId : e.donorId ? 'd:' + e.donorId : 't:' + norm(e.nameText);
+          y.byPerson[pk] = (y.byPerson[pk] || 0) + amt;
+          if (e.memberId) {                        // 가족포함 합계: 교인 명단의 세대로 묶음 (명단 읽는 방식에 따라 달라질 수 있는 유일한 값)
+            const ho = (dirOld.get(e.memberId) || {}).householdId || 'm:' + e.memberId, hn = (dirNew.get(e.memberId) || {}).householdId || 'm:' + e.memberId;
+            y.famOld[ho] = (y.famOld[ho] || 0) + amt; y.famNew[hn] = (y.famNew[hn] || 0) + amt;
+          }
+        });
+        if (F.getCountFromServer) {
+          try {
+            const c1 = await F.getCountFromServer(F.query(F.collection(db, 'finance', bk.id, 'entries'), F.where('fy', '==', fy)));
+            const c2 = await F.getCountFromServer(F.query(F.collection(db, 'finance', bk.id, 'entries'), F.where('fy', '==', fy), F.where('kind', '==', 'out')));
+            y.count = (y.count || 0) + c1.data().count; y.countOut = (y.countOut || 0) + c2.data().count;
+          } catch (e) { y.countErr = e.message; }
+        }
+      }
+      years[fy] = y;
+    }
+    return { at: new Date().toLocaleString('ko-KR'), fys, years, dirN: dirOld.size, dirDiff };
+  }
+  function verifyCompare(base, cur) {
+    const out = [];
+    const cmpMap = (a, b) => { let bad = 0; const keys = new Set([...Object.keys(a || {}), ...Object.keys(b || {})]); const list = []; keys.forEach(k => { if ((a || {})[k] !== (b || {})[k]) { bad++; if (list.length < 20) list.push([k, (a || {})[k] || 0, (b || {})[k] || 0]); } }); return { n: keys.size, bad, list }; };
+    cur.fys.forEach(fy => {
+      const a = base && base.years[fy], b = cur.years[fy];
+      const row = (label, va, vb, isAmt = true) => out.push({ fy, label, va, vb, ok: !a || va === vb, isAmt });
+      row('수입 합계', a ? a.inSum : '-', b.inSum);
+      row('지출 합계', a ? a.outSum : '-', b.outSum);
+      const c = cmpMap(a && a.byCode, b.byCode), p = cmpMap(a && a.byPerson, b.byPerson), fo = cmpMap(a && a.famOld, b.famNew), fn = cmpMap(b.famOld, b.famNew);
+      out.push({ fy, label: '헌금 종류(항목)별 합계', va: a ? Object.keys(a.byCode).length + '종류' : '-', vb: `${c.n}종류 중 다름 ${a ? c.bad : '-'}`, ok: !a || !c.bad, list: c.list });
+      out.push({ fy, label: '헌금인별 연간 합계 (기부금영수증 개인)', va: a ? Object.keys(a.byPerson).length + '명' : '-', vb: `${p.n}명 중 다름 ${a ? p.bad : '-'}`, ok: !a || !p.bad, list: p.list });
+      out.push({ fy, label: '가족(세대)별 연간 합계 (가족포함)', va: a ? Object.keys(a.famOld).length + '세대' : '-', vb: `${fo.n}세대 중 다름 ${a ? fo.bad : '-'}`, ok: !a || !fo.bad, list: fo.list });
+      out.push({ fy, label: '가족별 합계: 예전 명단 vs 새 명단 (지금)', va: Object.keys(b.famOld).length + '세대', vb: `다름 ${fn.bad}`, ok: !fn.bad, list: fn.list });
+      row('문서 수 count() 전체 (지운 표시 포함)', a ? a.count : '-', b.count, false);
+      row('문서 수 count() 지출', a ? a.countOut : '-', b.countOut, false);
+    });
+    return out;
+  }
+  async function viewVerify(m) {
+    if (!canManage()) { m.innerHTML = `${title('합계 대조 점검')}<div class="fin-panel fin-err">재정부장·담임목사만 쓸 수 있습니다.</div>`; return; }
+    let base = null; try { base = JSON.parse(localStorage.getItem(VKEY)); } catch (e) { base = null; }
+    const me = O.fb.meter ? O.fb.meter() : null;
+    m.innerHTML = `${title('합계 대조 점검')}
+      <div class="fin-note">최근 4개 회계연도의 <b>수입·지출 합계, 헌금 종류별 합계, 헌금인별·가족별 연간 합계, 문서 수</b>를 계산해 1원 단위로 비교합니다.<br>
+        ① 바꾸기 전 주소에서 <b>[기준값 저장]</b> → ② 바꾼 뒤 주소에서 <b>[대조하기]</b>. 기준값은 이 기기에만 저장됩니다.<br>
+        4년치 기록을 모두 읽으므로 한 번 누를 때 기록 건수만큼 읽기가 생깁니다. 필요할 때만 눌러 주세요.</div>
+      <div class="fin-panel">기준값: ${base ? `<b>${esc(base.at)}</b> 저장됨 (${base.fys.join('·')})` : '없음'}${me ? ` · 이번에 연 뒤 서버 읽기 ${won(me.server)}건 / 캐시 ${won(me.cache)}건` : ''}</div>
+      <div class="fin-actions"><button class="fb fb-blue fb-big" data-base>기준값 저장</button> <button class="fb fb-red fb-big" data-cmp ${base ? '' : 'disabled'}>대조하기</button></div>
+      <div data-out></div>${footer()}`;
+    const out = $('[data-out]', m);
+    const run = async saveBase => {
+      busy(true);
+      try {
+        await loadBooks();
+        const cur = await verifyCompute(t => { out.innerHTML = `<div class="fin-panel">${esc(t)}</div>`; });
+        if (saveBase) { try { localStorage.setItem(VKEY, JSON.stringify(cur)); } catch (e) { toast('이 기기에 저장하지 못했습니다'); } base = cur; }
+        const rows = verifyCompare(saveBase ? null : base, cur);
+        const bad = rows.filter(r => !r.ok).length + cur.dirDiff.length;
+        const fmt = (v, amt) => typeof v === 'number' ? (amt ? won(v) + '원' : won(v) + '건') : esc(v ?? '-');
+        out.innerHTML = `<div class="fin-panel ${bad ? 'fin-err' : ''}"><b>${saveBase ? '기준값을 저장했습니다.' : bad ? `다른 곳 ${bad}곳 — 반영하지 말고 확인이 필요합니다.` : '모두 1원까지 일치합니다.'}</b>
+          · 교인 명단 ${won(cur.dirN)}명, 예전 방식과 새 방식 차이 ${cur.dirDiff.length}건</div>
+          <table class="fin-list fin-entries" data-nobar="1"><thead><tr><th>회계연도</th><th>항목</th><th>${saveBase ? '-' : '기준값'}</th><th>지금</th><th>결과</th></tr></thead><tbody>
+          ${rows.map(r => `<tr><td>${r.fy}</td><td class="left">${esc(r.label)}${r.list && r.list.length && !r.ok ? `<div class="fin-hint">${r.list.map(x => esc(x[0]) + ': ' + won(x[1]) + ' → ' + won(x[2])).join('<br>')}</div>` : ''}</td>
+            <td class="num">${fmt(r.va, r.isAmt)}</td><td class="num">${fmt(r.vb, r.isAmt)}</td><td class="${r.ok ? 'fin-ok' : 'fin-bad'}">${saveBase ? '저장' : r.ok ? '일치 ✔' : '다름 ✘'}</td></tr>`).join('')}
+          </tbody></table>
+          ${cur.dirDiff.length ? `<div class="fin-panel fin-err">교인 명단 차이: ${cur.dirDiff.slice(0, 20).map(d => esc(d.id + ' ' + d.why)).join(', ')}</div>` : ''}
+          ${cur.fys.map(fy => { const y = cur.years[fy]; return `<div class="fin-hint">${fy}: 읽은 기록 ${won(y.read)}건 (지운 표시 ${won(y.deleted)}건)${y.count != null ? ` · count() 전체 ${won(y.count)}건 · 지출 ${won(y.countOut)}건 · 수입 ${won(y.count - y.countOut)}건` : ''}${y.countErr ? ' · count 오류: ' + esc(y.countErr) : ''}</div>`; }).join('')}`;
+        $('[data-cmp]', m).disabled = !base;
+      } catch (e) { out.innerHTML = `<div class="fin-panel fin-err">${esc(e.message)}</div>`; }
+      finally { busy(false); }
+    };
+    $('[data-base]', m).addEventListener('click', () => { if (!base || confirm('저장된 기준값을 지금 값으로 바꿀까요?')) run(true); });
+    $('[data-cmp]', m).addEventListener('click', () => run(false));
   }
 
   function viewInstall(m) {
