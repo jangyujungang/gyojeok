@@ -1090,7 +1090,7 @@
     return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>교인카드</title><style>
       *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
       body{margin:0;font-family:'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#000;background:#e9ecf1}
-      .page{display:grid;grid-template-columns:1fr;gap:14px;padding:12px}
+      .page{display:grid;grid-template-columns:minmax(0,520px);justify-content:center;gap:14px;padding:12px}
       .card{background:#fff;border:1.2px solid #000;display:flex;flex-direction:column;min-height:520px;font-size:12.5px}
       .card.blank{display:none}
       .ttl{text-align:center;font-weight:900;font-size:22px;letter-spacing:2px;padding:5px 0;border-bottom:1px solid #000}
@@ -1098,14 +1098,14 @@
       th,td{border:1px solid #000;border-top:0;padding:3px 4px;height:24px;font-weight:400;text-align:center;overflow:hidden;word-break:keep-all}
       th:first-child,td:first-child{border-left:0} tr>:last-child{border-right:0}
       td.l{text-align:left} .fam td.l{font-size:11px;line-height:1.25}
-      .top th{letter-spacing:0} .top th,.top td{height:34px} .ph{padding:0;vertical-align:middle} .ph img{display:block;width:100%;height:102px;object-fit:cover}
+      .top th{letter-spacing:0} .top th,.top td{height:34px} .ph{padding:0;vertical-align:middle} .ph img{display:block;height:102px;width:auto;max-width:100%;aspect-ratio:3/4;object-fit:cover;margin:0 auto}
       .memo{flex:1;padding:8px 10px;font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:keep-all}
       .foot{border-top:1px solid #000;text-align:center;font-weight:900;font-size:15px;letter-spacing:1px;padding:7px 0}
       @media screen and (max-width:560px){.card{font-size:10.5px;min-height:440px}.ttl{font-size:18px}th,td{padding:2px;height:22px;letter-spacing:-.3px}.fam td.l{font-size:9.5px}.page{padding:6px}}
       @page{size:A4 landscape;margin:8mm}
       @media print{
         body{background:#fff}
-        .page{grid-template-columns:134mm 134mm;gap:10mm;width:279mm;padding:0;height:193mm;overflow:hidden;page-break-after:always;break-after:page}
+        .page{justify-content:start;grid-template-columns:134mm 134mm;gap:10mm;width:279mm;padding:0;height:193mm;overflow:hidden;page-break-after:always;break-after:page}
         .page:last-child{page-break-after:auto;break-after:auto}
         .card{min-height:0;height:193mm;font-size:10.5pt}
         .card.blank{display:block;visibility:hidden}
