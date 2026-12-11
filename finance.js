@@ -183,7 +183,7 @@
   function person(kind, x) {
     if (!x) return null;
     return kind === 'm'
-      ? { kind: 'm', id: x.id, shownId: x.legacyId || '', name: x.name, headName: x.headName || '', relation: x.relation || '', householdId: x.householdId || '', active: x.active !== false }
+      ? { kind: 'm', id: x.id, shownId: x.legacyId || '', name: x.name, headName: x.headName || '', relation: x.relation || '', householdId: x.householdId || '', address: x.address || '', active: x.active !== false }
       : { kind: 'd', id: x.id, shownId: String(x.no || x.id), name: x.name, headName: '', relation: '교인 외', householdId: '', active: x.active !== false };
   }
   // 이름(띄어쓰기 무시) · ID(숫자 그대로)로 찾기. 지난 교인은 새 입력 목록에서 숨김
@@ -376,6 +376,18 @@
     fillBookSelect();
     render();
     reqBadge();
+    orgAddrFill();
+  }
+  // 교회 소재지: 영수증 단체 정보에 아직 없으면 교적 설정의 교회 주소로 한 번 채워 둠 (재정부 계정도 쓰도록 재정 설정에 저장)
+  async function orgAddrFill() {
+    const org = st.settings.org || {};
+    if (org.addr || !O.churchAddress || !canManage()) return;
+    try {
+      const { F, db } = await fs();
+      const next = { ...org, name: org.name || O.churchName, addr: O.churchAddress };
+      await F.setDoc(F.doc(db, 'finance', '_settings'), { org: next, updatedAt: nowIso(), updatedBy: FS.email }, { merge: true });
+      st.settings.org = next;
+    } catch (e) { /* 권한이 없으면 넘어감 (인쇄 창에서는 교회 주소가 그대로 들어감) */ }
   }
   function fillBookSelect() {
     const sel = $('[data-book]');
@@ -2370,6 +2382,12 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     }));
   }
 
+  // 영수증 주소: 교인이면 재정용 명단의 세대 주소(세대 주소가 비었으면 세대주 쪽), 교인 외는 비움
+  function whoAddr(w) {
+    if (!w || w.kind !== 'm') return '';
+    const me2 = memberById(w.id);
+    return (me2 && me2.address) || '';
+  }
   /* ---------- 기부금 영수증 (소득세법 시행규칙 별지 제45호의2서식 모양) ---------- */
   function openCert(m, f, list, people) {
     const set = st.settings.org || {};
@@ -2383,9 +2401,9 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       <div class="fin-note">※ <b>주민등록번호와 주소는 인쇄할 때만 쓰고 어디에도 저장하지 않습니다.</b> 창을 닫으면 지워집니다. 발급 대장에는 발급번호·이름·기간·금액·발급일만 남습니다.</div>
       <table class="fin-form">
         <tr><th>기부자 성명</th><td><input class="fi" data-n value="${esc(f.who.name)}" style="width:140px"></td><th>주민등록번호</th><td><input class="fi" data-rrn placeholder="000000-0000000" autocomplete="off" style="width:150px"></td></tr>
-        <tr><th>주소</th><td colspan="3"><input class="fi" data-addr autocomplete="off" style="width:100%"></td></tr>
+        <tr><th>주소</th><td colspan="3"><input class="fi" data-addr autocomplete="off" style="width:100%" value="${esc(whoAddr(f.who))}" placeholder="교적의 세대 주소가 있으면 자동으로 들어갑니다"></td></tr>
         <tr><th>단체명</th><td><input class="fi" data-org value="${esc(set.name || O.churchName)}"></td><th>고유번호</th><td><input class="fi" data-orgno value="${esc(set.no || '')}" placeholder="000-00-00000"></td></tr>
-        <tr><th>소재지</th><td colspan="3"><input class="fi" data-orgaddr value="${esc(set.addr || '')}" style="width:100%"></td></tr>
+        <tr><th>소재지</th><td colspan="3"><input class="fi" data-orgaddr value="${esc(set.addr || O.churchAddress || '')}" style="width:100%"></td></tr>
         <tr><th>대표자</th><td><input class="fi" data-orgrep value="${esc(set.rep || '')}"></td><th>발급일</th><td><input class="fi fi-date" data-day value="${compact(today())}"></td></tr>
       </table>
       <div class="fin-hint">단체 정보는 [결재란설정] 화면의 ‘기부금 영수증 단체 정보’에 한 번 넣어 두면 자동으로 채워집니다.</div>
@@ -2570,7 +2588,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       <table class="fin-form">
         <tr><th>단체명</th><td><input class="fi" data-o="name" value="${esc((st.settings.org || {}).name || O.churchName)}" style="width:220px" ${ro ? 'readonly' : ''}></td>
           <th>고유번호</th><td><input class="fi" data-o="no" value="${esc((st.settings.org || {}).no || '')}" placeholder="000-00-00000" ${ro ? 'readonly' : ''}></td></tr>
-        <tr><th>소재지</th><td colspan="3"><input class="fi" data-o="addr" value="${esc((st.settings.org || {}).addr || '')}" style="width:100%" ${ro ? 'readonly' : ''}></td></tr>
+        <tr><th>소재지</th><td colspan="3"><input class="fi" data-o="addr" value="${esc((st.settings.org || {}).addr || O.churchAddress || '')}" style="width:100%" ${ro ? 'readonly' : ''}></td></tr>
         <tr><th>대표자</th><td><input class="fi" data-o="rep" value="${esc((st.settings.org || {}).rep || '')}" style="width:160px" ${ro ? 'readonly' : ''}></td>
           <th>근거법령</th><td><input class="fi" data-o="law" value="${esc((st.settings.org || {}).law || '')}" placeholder="지금 영수증에 적힌 그대로" style="width:260px" ${ro ? 'readonly' : ''}></td></tr>
       </table>

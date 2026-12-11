@@ -3327,6 +3327,7 @@
       window.GyojeokFinance.start({
         me: me || S.me, view: view || '',
         churchName: (S.settings && S.settings.churchName) || CFG.CHURCH_NAME || '',
+        churchAddress: (S.settings && S.settings.churchAddress) || '',      // 영수증 단체 소재지 기본값
         fb: window.GyojeokFB,
         ui: { esc, toast, busy, icon, installCard, bindInstallCard,
           readGrids: async file => { await loadXLSX(); const wb = await readWorkbook(file); return wb.grids || wb.SheetNames.map(n => window.XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: '', dateNF: 'yyyy-mm-dd' })); } },

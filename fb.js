@@ -411,6 +411,7 @@
 
   function shape(me0, st, staff, mem, hh, vis, nts) {
     const admin = me0.role === 'admin';
+    (hh || []).forEach(h => hhAddr.set(h.id, fullAddrOf(h)));
     photoSplitOn = !!(st && st.photoStore === 'split');
     const users = staff.map(u => ({ id: u.email || u.id, loginId: u.email || u.id, name: u.name, role: u.role, active: u.active || '1' }));
     const names = {}; users.forEach(u => { names[u.id] = u.name; });
@@ -772,8 +773,12 @@
 
   /* ---------- 재정용 교인 명단 (financeDirectory) ----------
    * 문서 ID = memberId. 칸: name, householdId, headName(세대주 이름 — 동명이인 구별), relation, legacyId, active, updatedAt
-   * 생년월일·전화·주소·직분·메모·사진은 넣지 않음. 교인을 지워도 교인 명단는 active:false 로 남김(예전 재정 기록의 이름 유지).
+   * 생년월일·전화·직분·메모·사진은 넣지 않음. 교인을 지워도 교인 명단는 active:false 로 남김(예전 재정 기록의 이름 유지).
+   * address: 세대 주소(기부금 영수증 주소 칸 자동 채움). 규칙에 아직 address 가 없으면 빼고 다시 씀(dirAddrOn=false)
    */
+  const hhAddr = new Map();                               // 세대ID → '주소 상세주소'
+  const fullAddrOf = h => h ? [h.address, h.addressDetail].map(x => String(x || '').trim()).filter(Boolean).join(' ').slice(0, 200) : '';
+  let dirAddrOn = true;
   const dirRef = id => F.doc(db, 'financeDirectory', String(id));
   const REL_ORDER = ['세대주', '배우자', '자녀', '부모', '형제자매', '손자녀', '기타'];
   const relRank = r => { const i = REL_ORDER.indexOf(r); return i < 0 ? 99 : i; };
@@ -790,15 +795,31 @@
     relation: v.relation || '',
     legacyId: String(v.legacyId || ''),
     active: !gone && !GONE.includes(v.status),
+    ...(dirAddrOn ? { address: hhAddr.get(v.householdId || '') || '' } : {}),
     updatedAt: F.serverTimestamp()
   });
-  const dirSig = d => [d.name, d.householdId, d.headName, d.relation, d.legacyId, d.active].join('|');
+  const dirSig = d => [d.name, d.householdId, d.headName, d.relation, d.legacyId, d.active, d.address || ''].join('|');
+  const noAddr = d => { const { address, ...rest } = d; return rest; };
+  // 교인 명단 묶음 쓰기: address 칸이 규칙에 막히면 빼고 한 번 더
+  async function writeDir(list) {             // list: [{ ref, data }]
+    const go = async strip => {
+      for (let i = 0; i < list.length; i += 400) {
+        const b = F.writeBatch(db);
+        list.slice(i, i + 400).forEach(w => b.set(w.ref, strip ? noAddr(w.data) : w.data));
+        await b.commit();
+      }
+    };
+    try { await go(false); }
+    catch (e) { if (!denied2(e) || !dirAddrOn) throw e; dirAddrOn = false; await go(true); }
+  }
   const denied2 = e => (e && e.code || '').includes('permission');
 
   // 교인 저장·삭제 뒤: 바뀐 분 + 같은 세대 식구(세대주 이름이 바뀔 수 있으므로)의 교인 명단를 맞춤
-  async function syncDirectory(before, removedIds) {
-    const hids = new Set();
+  async function syncDirectory(before, removedIds, addrHids = []) {
+    const hids = new Set(addrHids);
     const ids = new Set();
+    const force = new Set();                  // 세대 주소가 바뀐 식구: 무조건 다시 씀
+    known.forEach((v, id) => { if (addrHids.includes(v.householdId)) force.add(id); });
     before.forEach((old, id) => { ids.add(id); if (old) hids.add(old.householdId); const now = known.get(id); if (now) hids.add(now.householdId); });
     removedIds.forEach(id => ids.add(id));
     known.forEach((v, id) => { if (hids.has(v.householdId)) ids.add(id); });
@@ -811,16 +832,12 @@
       if (!now && !was) return;
       const nd = now ? dirData(now, known, false) : dirData(was, prev, true);     // 지운 분: active:false 로 남김
       const od = was ? dirData(was, prev, false) : null;
-      if (od && dirSig(od) === dirSig(nd)) return;
+      if (od && !force.has(id) && dirSig(od) === dirSig(nd)) return;
       writes.push({ ref: dirRef(id), data: nd });
     });
     if (!writes.length) return '';
     try {
-      for (let i = 0; i < writes.length; i += 400) {
-        const b = F.writeBatch(db);
-        writes.slice(i, i + 400).forEach(w => b.set(w.ref, w.data));
-        await b.commit();
-      }
+      await writeDir(writes);
       return '';
     } catch (e) {
       return '재정용 교인 명단는 저장하지 못했습니다' + (denied2(e) ? ' (financeDirectory 보안 규칙이 아직 없습니다)' : ': ' + e.message);
@@ -833,17 +850,18 @@
     const snap = await F.getDocs(F.collection(db, 'members')).catch(e => { throw friendly(e); });
     const all = rows(snap).filter(m => !m.id.startsWith('_'));
     all.forEach(remember);
+    const hs = await F.getDocs(sub('households')).catch(e => { throw friendly(e); });      // 세대 주소
+    hs.docs.forEach(d => hhAddr.set(d.id, fullAddrOf(d.data())));
     const pool = new Map(all.map(m => [m.id, known.get(m.id)]));
     let done = 0;
     for (let i = 0; i < all.length; i += 400) {
       const part = all.slice(i, i + 400);
-      const b = F.writeBatch(db);
-      part.forEach(m => b.set(dirRef(m.id), dirData(known.get(m.id), pool, false)));
-      await b.commit().catch(e => { throw denied2(e) ? new Error('financeDirectory 보안 규칙이 아직 없어서 교인 명단을 만들 수 없습니다. 규칙을 먼저 게시해 주세요.') : friendly(e); });
+      await writeDir(part.map(m => ({ ref: dirRef(m.id), data: dirData(known.get(m.id), pool, false) })))
+        .catch(e => { throw denied2(e) ? new Error('financeDirectory 보안 규칙이 아직 없어서 교인 명단을 만들 수 없습니다. 규칙을 먼저 게시해 주세요.') : friendly(e); });
       done += part.length;
       onProgress && onProgress(done, all.length);
     }
-    return { total: all.length, active: all.filter(m => !GONE.includes(m.status)).length, withLegacy: all.filter(m => String(m.legacyId || '')).length };
+    return { total: all.length, active: all.filter(m => !GONE.includes(m.status)).length, withLegacy: all.filter(m => String(m.legacyId || '')).length, address: dirAddrOn };
   }
 
   /* ---------- 쓰기 ---------- */
@@ -886,12 +904,15 @@
     for (const row of pend) { await splitPhoto(row, writes); out.members.push({ ...row, updated: now() }); }
     await commit(writes);
     const memUp = out.members, memDel = ops.filter(o => o.op === 'remove' && o.table === 'members').flatMap(o => o.ids || []);
+    const addrHids = [];                       // 세대 주소가 바뀐 세대 → 재정용 교인 명단 주소도 고침
+    out.households.forEach(h => { const a = fullAddrOf(h); if ((hhAddr.get(h.id) || '') !== a) { hhAddr.set(h.id, a); addrHids.push(h.id); } });
+    if (addrHids.length && !memUp.length && !memDel.length) out.dirWarn = await syncDirectory(new Map(), [], addrHids);
     if (memUp.length || memDel.length) {
       const before = new Map();
       memUp.forEach(m => before.set(m.id, known.get(m.id) ? { ...known.get(m.id) } : null));
       memDel.forEach(id => before.set(id, known.get(id) ? { ...known.get(id) } : null));
       out.cardWarn = (await syncCards(memUp, memDel)).join('\n');     // 여기서 known 이 새 값으로 바뀜
-      out.dirWarn = await syncDirectory(before, memDel);
+      out.dirWarn = await syncDirectory(before, memDel, addrHids);
     }
     return out;
   }
