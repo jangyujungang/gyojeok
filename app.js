@@ -2792,7 +2792,7 @@
       </div>
       <div class="card fieldset" style="margin-bottom:16px">
         <div class="legend">${icon('cross')} 재정용 교인 명단</div>
-        <div>재정 화면은 교적 원본 대신 <b>이름·세대·세대주 이름·관계·기존 ID</b>만 담은 명단으로 교인을 찾습니다. 교인을 저장할 때 자동으로 함께 바뀝니다. 처음 한 번은 아래 단추로 전체를 만들어 주세요.</div>
+        <div>재정 화면은 교적 원본 대신 <b>이름·세대·세대주 이름·관계·기존 ID·세대 주소</b>(기부금 영수증용)만 담은 명단으로 교인을 찾습니다. 교인을 저장할 때 자동으로 함께 바뀝니다. 처음 한 번은 아래 단추로 전체를 만들어 주세요.</div>
         <button class="btn soft block" data-dir>${icon('refresh')} 재정용 명단 일괄 생성</button>
         <div data-dirmsg></div>
         ${(() => { const n = S.members.filter(m => !m.legacyId).length; return `<div class="tip" style="margin-top:10px">새로 등록하는 교인에게는 <b>기존 ID</b>(디모데·재정 번호)가 자동으로 다음 번호로 붙습니다. 지금 ID가 없는 분: <b>${n}명</b></div>
@@ -2940,7 +2940,7 @@
       finally { busy(false); }
     });
     $('[data-dir]', v)?.addEventListener('click', async () => {
-      if (!confirm('등록된 교인 전체의 재정용 교인 명단(이름·세대·세대주 이름·관계·기존 ID)를 만듭니다. 계속할까요?')) return;
+      if (!confirm('등록된 교인 전체의 재정용 교인 명단(이름·세대·세대주 이름·관계·기존 ID·세대 주소)를 만듭니다. 계속할까요?')) return;
       const box = $('[data-dirmsg]', v);
       busy(true);
       try {
