@@ -30,6 +30,9 @@ body.fin-mode .nav, body.fin-mode .topbar { display: none; }
 .fin-title { font-size: 22px; font-weight: 800; margin: 6px 0 14px; color: #111; }
 .fin-note { border: 1px solid var(--fin-line); padding: 6px 10px; color: var(--fin-note); font-size: 13px; margin-bottom: 10px; background: #fff; }
 .fin-panel { border: 1px solid var(--fin-line); padding: 18px; text-align: center; margin: 10px 0; background: #fff; }
+.fin-reqn { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 10px; background: var(--fin-red); color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+.fin-reqbar { border: 2px solid #c98a3a; background: #fff8ec; color: #5a3a12; padding: 8px 12px; margin-bottom: 10px; font-size: 14px; border-radius: 6px; }
+.fin-nowrap button { margin: 2px 0; }
 .fin-panel p { margin: 6px 0; }
 .fin-soon { padding: 32px 18px; }
 .fin-err { color: #b71c1c; background: #fff5f5; }

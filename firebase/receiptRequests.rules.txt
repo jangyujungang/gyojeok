@@ -1,0 +1,23 @@
+    // ===== 기부금 영수증 신청함 (receiptRequests) =====
+    // 교인앱 「기부금 영수증 신청」: 누구나 신청서 "쓰기"만 (읽기·목록·고치기 불가)
+    // 재정앱 「기부금증명서 신청함」: 재정부(isFinance)만 읽고 처리
+    // 주민등록번호·주소 칸은 없음 (아래 hasOnly 에 없으면 쓰기가 막힘)
+    // 넣는 자리: 재정 묶음의 "match /finance/{bookId} { ... }" 바로 아래 (isFinance() 가 보이는 곳)
+    match /receiptRequests/{reqId} {
+      function okRequest(d) {
+        return d.keys().hasOnly(['name', 'phone', 'year', 'scope', 'family', 'how', 'memo', 'source', 'status', 'createdAt'])
+          && d.keys().hasAll(['name', 'phone', 'year', 'scope', 'family', 'how', 'memo', 'source', 'status', 'createdAt'])
+          && d.name is string && d.name.size() >= 2 && d.name.size() <= 20
+          && d.phone is string && d.phone.matches('^(01[0-9]{8,9})?$')
+          && d.year is int && d.year >= 2020 && d.year <= 2100
+          && d.scope in ['self', 'family']
+          && d.family is string && d.family.size() <= 100
+          && d.how in ['visit', 'call']
+          && d.memo is string && d.memo.size() <= 200
+          && d.source in ['app', 'direct']
+          && d.status == 'new'
+          && d.createdAt == request.time;
+      }
+      allow create: if okRequest(request.resource.data);
+      allow read, update, delete: if isFinance();
+    }

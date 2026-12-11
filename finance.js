@@ -37,7 +37,7 @@
   const MENU_MAIN = [
     ['income', '5.수입(헌금)기록'], ['incomeSearch', '6.수입검색'], ['expense', '7.지출기록 및 검색'],
     ['period', '기간단위검색(결산)'], ['journal', '분개장검색'], ['cashbook', '현금출납장'], ['weekly', '월간주별집계표'], ['monthly', '년간월별집계표'],
-    ['family', '가족단위검색(기부금증명서)'], ['sign', '결재란설정']
+    ['family', '가족단위검색(기부금증명서)'], ['requests', '기부금증명서 신청함'], ['sign', '결재란설정']
   ];
   const MENU_YEAR = [['closeMonth', '1.결산월설정'], ['incomeItems', '2.수입항목설정'], ['expenseItems', '3.지출항목설정'], ['budget', '4.예산']];
   const MENU_ADMIN = [['guide', '📖 사용 설명서'], ['dir', '교인 찾기'], ['import', '옛 자료 가져오기', 'manage'], ['roles', '사용자 권한 관리', 'owner'], ['password', '비밀번호 바꾸기', 'idlogin'], ['security', '보안 점검'], ['verify', '합계 대조 점검', 'manage'], ['theme', '화면 테마'], ['install', '휴대폰 홈 화면에 추가']];
@@ -375,6 +375,7 @@
     catch (e) { $('#finMain').innerHTML = `<div class="fin-panel fin-err">${esc(e.message)}</div>`; return; }
     fillBookSelect();
     render();
+    reqBadge();
   }
   function fillBookSelect() {
     const sel = $('[data-book]');
@@ -449,7 +450,7 @@
       m.innerHTML = `${title('재정')}<div class="fin-panel">아직 회계가 만들어지지 않았습니다. 재정부장이나 담임목사가 재정 화면을 한 번 열면 기본 회계가 만들어집니다.</div>${footer()}`;
       return;
     }
-    const views = { import: viewImport, expense: viewExpense, journal: m2 => viewLedger(m2, 'journal'), cashbook: m2 => viewLedger(m2, 'cash'), weekly: m2 => viewAgg(m2, 'week'), monthly: m2 => viewAgg(m2, 'month'), family: viewFamily, period: viewReport, budget: viewBudget, sign: viewSign, income: viewIncome, incomeSearch: viewSearch, incomeItems: m2 => viewItems(m2, 'in'), expenseItems: m2 => viewItems(m2, 'out'), closeMonth: viewCloseMonth, password: viewPassword, guide: viewGuide, theme: viewTheme, dir: viewDir, donors: viewDonors, security: viewSecurity, verify: viewVerify, install: viewInstall };
+    const views = { import: viewImport, expense: viewExpense, journal: m2 => viewLedger(m2, 'journal'), cashbook: m2 => viewLedger(m2, 'cash'), weekly: m2 => viewAgg(m2, 'week'), monthly: m2 => viewAgg(m2, 'month'), family: viewFamily, requests: viewRequests, period: viewReport, budget: viewBudget, sign: viewSign, income: viewIncome, incomeSearch: viewSearch, incomeItems: m2 => viewItems(m2, 'in'), expenseItems: m2 => viewItems(m2, 'out'), closeMonth: viewCloseMonth, password: viewPassword, guide: viewGuide, theme: viewTheme, dir: viewDir, donors: viewDonors, security: viewSecurity, verify: viewVerify, install: viewInstall };
     if (st.view === 'roles' && isOwner()) return viewRoles(m);
     if (views[st.view]) return views[st.view](m);
     const all = MENU_MAIN.concat(MENU_YEAR, MENU_ADMIN);
@@ -2055,13 +2056,17 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     try { const snap = await F.getDocs(F.collection(db, 'finance', '_settings', 'receipts')); return snap.docs.map(d => ({ ...d.data(), id: d.id })); }
     catch (e) { if (denied(e)) return []; throw e; }
   }
+  function famInit() { const fy = fyOf(today()); const [a, z] = fyRange(fy); return { fy, short: 'all', from: a, to: z, who: null, scope: 'member', memo: '', allBooks: false, kind: 'self', print: 'normal', sort: 'date', rsort: 'no', hideVoid: true, list: [], noId: [], searched: false }; }
   async function viewFamily(m) {
-    if (!st.fam) { const fy = fyOf(today()); const [a, z] = fyRange(fy); st.fam = { fy, short: 'all', from: a, to: z, who: null, scope: 'member', memo: '', allBooks: false, kind: 'self', print: 'normal', sort: 'date', rsort: 'no', hideVoid: true, list: [], noId: [], searched: false }; }
+    if (!st.fam) st.fam = famInit();
     const f = st.fam;
     m.innerHTML = `${title('가족단위 검색(기부금증명서)')}<div class="fin-panel">불러오는 중…</div>`;
     try { await loadPeople(); } catch (e) { m.innerHTML = `${title('가족단위 검색(기부금증명서)')}<div class="fin-panel fin-err">${esc(e.message)}</div>`; return; }
     const head = f.who && f.who.kind === 'm' ? (st.dir.find(x => x.householdId === f.who.householdId && x.relation === '세대주') || null) : null;
+    const R = st.reqLink;
     m.innerHTML = `${title('가족단위 검색(기부금증명서)')}
+      ${R ? `<div class="fin-reqbar">📮 <b>신청 처리 중</b> · ${esc(R.name)} · ${esc(R.year)}년 · ${R.scope === 'family' ? `가족 합산${R.family ? ` (${esc(R.family)})` : ''}` : '본인'}${R.memo ? ` · 남긴 말: ${esc(R.memo)}` : ''}
+        <br>헌금인을 고르고 [기부금납입증명서 인쇄]로 발급하면 신청함에 <b>발급완료</b>로 표시됩니다. <button class="fb fb-gray fb-sm" data-requnlink>신청 연결 풀기</button></div>` : ''}
       <div class="fin-redline">※헌금 내역이 안 나올 때는 <b>무ID 헌금 내역</b>을 일괄 수정해주세요! ([무ID검색]으로 이름만 적힌 기록을 찾아 이 분께 연결합니다)</div>
       <table class="fin-form fin-fam">
         <tr><th>회계년도</th><td><select class="fi" data-fy>${fySelect(f.fy)}</select></td>
@@ -2263,6 +2268,106 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     f._drawRec = drawRec;
     drawRec();
     if (f.searched) drawResult();
+    el('[data-requnlink]')?.addEventListener('click', () => { st.reqLink = null; viewFamily(m); });
+    // 신청함에서 왔으면: 신청한 이름으로 한 번 찾아 줌 (한 분이면 바로 골라짐)
+    if (R && !R.searched && !f.who) { R.searched = true; el('[data-pname]').value = R.name; search(); }
+  }
+
+  /* ---------- 기부금증명서 신청함 (교인앱 「기부금 영수증 신청」 + 전화·대면 직접 접수) ----------
+   * 보관함 receiptRequests: 누구나 신청서 쓰기만, 읽기·처리는 재정부만 (보안 규칙)
+   * 주민등록번호·주소는 받지 않음. 발급완료 뒤 1년이 지나면 이 화면을 열 때 지움 */
+  const REQ_STATUS = { new: '신청', hold: '보류', done: '발급완료' };
+  const reqCol = (F, db) => F.collection(db, 'receiptRequests');
+  const two = n => String(n).padStart(2, '0');
+  const telText = p => { const d = String(p || '').replace(/\D/g, ''); return d.length === 11 ? `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}` : d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : d; };
+  const reqWhen = t => { const d = t && t.toDate ? t.toDate() : t ? new Date(t) : null; return d && !isNaN(d) ? `${ymd(d)} ${two(d.getHours())}:${two(d.getMinutes())}` : ''; };
+  async function setReq(id, data) { const { F, db } = await fs(); await F.updateDoc(F.doc(reqCol(F, db), id), data); }
+  // 메뉴 옆 새 신청 수 (count 1회 = 읽기 1회)
+  async function reqBadge() {
+    try {
+      const { F, db } = await fs();
+      const n = (await F.getCountFromServer(F.query(reqCol(F, db), F.where('status', '==', 'new')))).data().count;
+      $$('[data-go="requests"]').forEach(a => { a.querySelector('.fin-reqn')?.remove(); if (n) a.insertAdjacentHTML('beforeend', ` <span class="fin-reqn">${n}</span>`); });
+    } catch (e) { /* 규칙이 아직 없으면 조용히 넘어감 */ }
+  }
+  async function viewRequests(m) {
+    st.reqView = st.reqView || { show: 'open', adding: false };
+    const V = st.reqView;
+    m.innerHTML = `${title('기부금증명서 신청함')}<div class="fin-panel">불러오는 중…</div>`;
+    const { F, db } = await fs();
+    let all;
+    try { all = (await F.getDocs(reqCol(F, db))).docs.map(d => ({ id: d.id, ...d.data() })); }
+    catch (e) { m.innerHTML = `${title('기부금증명서 신청함')}<div class="fin-panel fin-err">${denied(e) ? '신청함을 읽을 수 없습니다. 보안 규칙에 receiptRequests 묶음이 들어갔는지 확인해 주세요.' : esc(e.message)}</div>${footer()}`; return; }
+    // 발급완료 뒤 1년 지난 신청은 지움 (개인정보 줄이기)
+    const old = all.filter(r => r.status === 'done' && r.doneAt && Date.now() - new Date(r.doneAt).getTime() > 365 * 864e5);
+    for (const r of old) { try { await F.deleteDoc(F.doc(reqCol(F, db), r.id)); } catch (e) { /* 다음에 다시 */ } }
+    all = all.filter(r => !old.includes(r));
+    all.sort((a, b) => (a.status === 'done') - (b.status === 'done') || reqWhen(b.createdAt).localeCompare(reqWhen(a.createdAt)));
+    const list = V.show === 'open' ? all.filter(r => r.status !== 'done') : all;
+    const nNew = all.filter(r => r.status === 'new').length, nHold = all.filter(r => r.status === 'hold').length, nDone = all.filter(r => r.status === 'done').length;
+    const yNow = Number(today().slice(0, 4)), yBase = Number(today().slice(5, 7)) >= 7 ? yNow : yNow - 1;
+    m.innerHTML = `${title('기부금증명서 신청함')}
+      <div class="fin-note">교인앱 「기부금 영수증 신청」으로 들어온 신청과 전화·대면으로 받은 신청을 모아 봅니다. <b>[발급하러 가기]</b>를 누르면 가족단위검색이 이름·연도가 채워진 채 열리고, 발급하면 여기에 발급완료로 표시됩니다.<br>※ 주민등록번호·주소는 받지 않습니다. 인쇄할 때 그 자리에서 넣습니다. 발급완료 1년 뒤 신청 내용은 지워집니다.</div>
+      <div class="fin-actions">
+        <span class="fin-lbl">새 신청 <b>${nNew}</b> · 보류 ${nHold} · 발급완료 ${nDone}</span>
+        <label class="fin-chk"><input type="radio" name="rqshow" value="open" ${V.show === 'open' ? 'checked' : ''}>처리할 것만</label>
+        <label class="fin-chk"><input type="radio" name="rqshow" value="all" ${V.show === 'all' ? 'checked' : ''}>모두</label>
+        <button class="fb fb-blue" data-rqadd>${V.adding ? '직접 접수 닫기' : '+ 직접 접수 (전화·대면)'}</button>
+        <button class="fb fb-gray" data-rqreload>새로 불러오기</button>
+      </div>
+      ${V.adding ? `<table class="fin-form" data-rqform>
+        <tr><th>이름</th><td><input class="fi" data-a="name" maxlength="20" style="width:140px"></td><th>휴대폰</th><td><input class="fi" data-a="phone" maxlength="13" placeholder="없으면 비움" style="width:150px"></td></tr>
+        <tr><th>연도</th><td><select class="fi" data-a="year">${[yBase, yBase - 1, yBase - 2].map(y => `<option value="${y}">${y}년</option>`).join('')}</select></td>
+          <th>범위</th><td><label class="fin-chk"><input type="radio" name="rqscope" value="self" checked>본인</label> <label class="fin-chk"><input type="radio" name="rqscope" value="family">가족 합산</label></td></tr>
+        <tr><th>가족 이름</th><td colspan="3"><input class="fi" data-a="family" maxlength="100" style="width:100%;max-width:420px" placeholder="가족 합산일 때 (예: 김영희(배우자))"></td></tr>
+        <tr><th>받는 방법</th><td><label class="fin-chk"><input type="radio" name="rqhow" value="visit" checked>직접 받음</label> <label class="fin-chk"><input type="radio" name="rqhow" value="call">연락 후</label></td>
+          <th>메모</th><td><input class="fi" data-a="memo" maxlength="200" style="width:100%"></td></tr>
+        <tr><td colspan="4" class="fin-btnrow"><button class="fb fb-dark" data-rqsave>접수 저장</button></td></tr></table>` : ''}
+      ${list.length ? `<table class="fin-list fin-entries" data-nobar="1"><thead><tr><th>신청일</th><th>이름</th><th>연락처</th><th>연도</th><th>범위</th><th>받는 방법</th><th>남긴 말</th><th>경로</th><th>상태</th><th>처리</th></tr></thead><tbody>
+        ${list.map(r => `<tr class="${r.status === 'done' ? 'gone' : ''}"><td>${esc(reqWhen(r.createdAt))}</td><td><b>${esc(r.name)}</b></td>
+          <td>${r.phone ? `<a href="tel:${esc(r.phone)}" style="white-space:nowrap">${esc(telText(r.phone))}</a>` : '-'}</td><td>${esc(r.year)}</td>
+          <td class="left">${r.scope === 'family' ? `가족 합산${r.family ? `<br><small>${esc(r.family)}</small>` : ''}` : '본인'}</td>
+          <td>${r.how === 'call' ? '연락 후' : '직접 받음'}</td><td class="left">${esc(r.memo || '')}</td><td>${r.source === 'direct' ? '직접 접수' : '교인앱'}</td>
+          <td>${esc(REQ_STATUS[r.status] || r.status)}${r.receiptNo ? `<br><small>${esc(r.receiptNo)}</small>` : ''}</td>
+          <td class="fin-nowrap">${r.status === 'done' ? `<button class="fb fb-gray fb-sm" data-rq="reopen" data-id="${esc(r.id)}">되돌리기</button>`
+            : `<button class="fb fb-dark fb-sm" data-rq="issue" data-id="${esc(r.id)}">발급하러 가기</button>
+               ${r.status === 'hold' ? `<button class="fb fb-gray fb-sm" data-rq="reopen" data-id="${esc(r.id)}">보류 풀기</button>` : `<button class="fb fb-gray fb-sm" data-rq="hold" data-id="${esc(r.id)}">보류</button>`}
+               <button class="fb fb-gray fb-sm" data-rq="done" data-id="${esc(r.id)}">발급완료 표시</button>`}
+            <button class="fb fb-gray fb-sm" data-rq="del" data-id="${esc(r.id)}">지우기</button></td></tr>`).join('')}</tbody></table>`
+        : `<div class="fin-panel">${V.show === 'open' ? '처리할 신청이 없습니다.' : '신청이 없습니다.'}</div>`}${footer()}`;
+    $$('input[name=rqshow]', m).forEach(x => x.addEventListener('change', () => { V.show = x.value; viewRequests(m); }));
+    $('[data-rqreload]', m).addEventListener('click', () => { viewRequests(m); reqBadge(); });
+    $('[data-rqadd]', m).addEventListener('click', () => { V.adding = !V.adding; viewRequests(m); });
+    $('[data-rqsave]', m)?.addEventListener('click', async () => {
+      const a = k => $(`[data-a="${k}"]`, m).value.trim();
+      const name = a('name').normalize('NFC').replace(/\s+/g, ' '), phone = a('phone').replace(/\D/g, ''), scope = $('input[name=rqscope]:checked', m).value;
+      if (name.length < 2) return toast('이름을 넣어 주세요');
+      if (phone && !/^01\d{8,9}$/.test(phone)) return toast('휴대폰 번호를 확인해 주세요 (없으면 비워 두세요)');
+      busy(true);
+      try {
+        await F.addDoc(reqCol(F, db), { name: name.slice(0, 20), phone, year: Number(a('year')), scope, family: scope === 'family' ? a('family').slice(0, 100) : '', how: $('input[name=rqhow]:checked', m).value, memo: a('memo').slice(0, 200), source: 'direct', status: 'new', createdAt: F.serverTimestamp() });
+        V.adding = false; toast('접수했습니다'); viewRequests(m); reqBadge();
+      } catch (e) { toast(denied(e) ? '저장할 수 없습니다 (receiptRequests 보안 규칙 확인)' : e.message); } finally { busy(false); }
+    });
+    $$('[data-rq]', m).forEach(b => b.addEventListener('click', async () => {
+      const r = all.find(x => x.id === b.dataset.id); if (!r) return;
+      const k = b.dataset.rq;
+      if (k === 'issue') {
+        st.reqLink = { id: r.id, name: r.name, year: Number(r.year), scope: r.scope, family: r.family || '', memo: r.memo || '' };
+        st.fam = famInit();
+        const y = Number(r.year) || Number(today().slice(0, 4)) - 1;
+        st.fam.from = `${y}-01-01`; st.fam.to = `${y}-12-31`; st.fam.fy = fyOf(`${y}-12-31`);
+        st.fam.kind = r.scope === 'family' ? 'family' : 'self';
+        return go('family');
+      }
+      try {
+        if (k === 'del') { if (!confirm(`${r.name} 님의 신청을 지울까요? (발급한 증명서 기록은 그대로 남습니다)`)) return; await F.deleteDoc(F.doc(reqCol(F, db), r.id)); }
+        else if (k === 'hold') await setReq(r.id, { status: 'hold' });
+        else if (k === 'reopen') await setReq(r.id, { status: 'new', receiptNo: '', doneAt: '', doneBy: '' });
+        else if (k === 'done') { const no = prompt(`${r.name} 님 신청을 발급완료로 표시합니다.\n이미 발급한 증명서 번호가 있으면 적어 주세요 (없으면 비워 두고 확인)`, ''); if (no === null) return; await setReq(r.id, { status: 'done', receiptNo: no.trim().slice(0, 20), doneAt: nowIso(), doneBy: FS.email }); }
+        viewRequests(m); reqBadge();
+      } catch (e) { toast(denied(e) ? '처리할 권한이 없습니다' : e.message); }
+    }));
   }
 
   /* ---------- 기부금 영수증 (소득세법 시행규칙 별지 제45호의2서식 모양) ---------- */
@@ -2346,6 +2451,12 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       printCert(html);
       toast(`발급번호 ${no}로 발급했습니다`);
       if (st.fam && st.fam._drawRec) st.fam._drawRec();
+      if (st.reqLink) {                      // 신청함에서 온 발급이면 그 신청을 발급완료로
+        const R = st.reqLink; st.reqLink = null;
+        setReq(R.id, { status: 'done', receiptNo: no, doneAt: nowIso(), doneBy: FS.email })
+          .then(() => { toast(`발급번호 ${no} · 신청함에 발급완료로 표시했습니다`); reqBadge(); $('.fin-reqbar')?.remove(); })
+          .catch(e => toast('신청함 표시를 못 했습니다: ' + e.message));
+      }
     });
   }
   function printCert(html) {
