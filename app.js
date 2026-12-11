@@ -523,8 +523,9 @@
     if (!list || !list.length) return '';
     const one = r => {
       let prev = 0;
+      const shown = (r.marks.find(x => x[0] === '화면 표시') || r.marks[r.marks.length - 1] || [0, 0])[1];
       const steps = r.marks.map(([k, t]) => { const d = t - prev; prev = t; return `<tr><td>${esc(k)}</td><td class="num">${(t / 1000).toFixed(1)}초</td><td class="num">${d >= 300 ? '<b>' : ''}+${(d / 1000).toFixed(1)}${d >= 300 ? '</b>' : ''}</td></tr>`; }).join('');
-      return `<details class="card" style="margin:8px 0;padding:10px 12px"><summary><b>${esc(r.at)}</b> · ${r.full ? '전체 받기' : '바뀐 것만'} · 화면까지 <b>${((r.marks[r.marks.length - 1] || [0, 0])[1] / 1000).toFixed(1)}초</b></summary>
+      return `<details class="card" style="margin:8px 0;padding:10px 12px"><summary><b>${esc(r.at)}</b> · ${r.cacheFirst ? '기기 저장 자료 먼저' : r.full ? '전체 받기' : '바뀐 것만'} · 화면까지 <b>${(shown / 1000).toFixed(1)}초</b></summary>
         <table class="mini-table" style="width:100%;margin-top:6px;font-size:.88rem"><tr><th style="text-align:left">단계</th><th>누적</th><th>걸린 시간</th></tr>${steps}</table>
         <div class="tip">교인 ${r.members}명 · 사진 ${r.photoN}명 · 사진 자료 약 ${(r.photoKB / 1024).toFixed(1)}MB</div></details>`;
     };
@@ -1027,6 +1028,7 @@
       if (!confirm(`${m.name} 님의 새가족 표시를 마치고 일반 교인으로 바꿀까요?`)) return;
       await run(() => batch([{ op: 'upsert', table: 'members', rows: [{ ...m, status: '재적', newcomerEnd: today() }] }]), '새가족을 마쳤습니다');
     });
+    if (m.photoFull === '1') loadBigPhotos([m]).then(() => { const im = $('.hero-photo img', el); const src = bigPhoto(m); if (im && src && im.getAttribute('src') !== src) im.src = src; });
     $('[data-photo]', el)?.addEventListener('click', () => {
       if (m.photo && confirm('사진을 지울까요?\n(‘취소’를 누르면 새 사진을 고릅니다)')) {
         run(() => batch([{ op: 'upsert', table: 'members', rows: [{ ...m, photo: '' }] }]), '사진을 지웠습니다');
@@ -1055,6 +1057,16 @@
     if (r === '자녀') return m.gender === '남' ? '아들' : m.gender === '여' ? '딸' : '자녀';
     return r === '세대주' ? '' : r;
   }
+  // 큰 사진: 교인 문서에는 목록용 작은 사진만 있을 수 있음 → 필요할 때 불러와 기억
+  const bigPhotos = {};
+  const bigPhoto = m => (m && bigPhotos[m.id + ':' + (m.photoV || '')]) || (m && m.photo) || '';
+  async function loadBigPhotos(list) {
+    if (!FIRE || !window.GyojeokFB.photo) return;
+    await Promise.all(list.filter(m => m && m.photoFull === '1' && !bigPhotos[m.id + ':' + (m.photoV || '')])
+      .map(m => window.GyojeokFB.photo(m).then(src => { if (src) bigPhotos[m.id + ':' + (m.photoV || '')] = src; }).catch(() => {})));
+  }
+  const cardHeads = hids => hids.map(id => { const fam = membersOf(id).filter(m => !INACTIVE.includes(m.status)); return fam.find(m => m.relation === '세대주') || fam[0]; }).filter(Boolean);
+
   function cardHtml(hid, o) {
     const h = hh(hid) || {};
     const fam = membersOf(hid).filter(m => !INACTIVE.includes(m.status));
@@ -1079,7 +1091,7 @@
       });
     }
     const guide = memoGet(head.memo, '인도자');
-    const photo = o.photo && head.photo ? `<img src="${esc(head.photo)}" alt="">` : '';
+    const photo = o.photo && head.photo ? `<img src="${esc(bigPhoto(head))}" alt="">` : '';
     return `<div class="card">
       <div class="ttl">교 인 카 드</div>
       <table class="top">
@@ -1177,6 +1189,7 @@
           }
         });
         draw();
+        loadBigPhotos(cardHeads(hids)).then(() => { if (document.body.contains(fr)) draw(); });   // 큰 사진이 오면 다시 그림
       }
     });
   }
@@ -2847,6 +2860,9 @@
         ${FIRE && window.GyojeokFB.meter ? (mt => `<p class="tip" style="text-align:center">이번에 연 뒤 서버 읽기 ${mt.server.toLocaleString()}건 · 기기 캐시 ${mt.cache.toLocaleString()}건</p>`)(window.GyojeokFB.meter()) : ''}
         ${FIRE && window.GyojeokFB.timing ? timingHtml(window.GyojeokFB.timing()) : ''}
         ${FIRE && isAdmin() && window.GyojeokFB.backup ? `<button class="btn" data-backup>${icon('download')} 교적 백업 내려받기 (사진 포함)</button><p class="tip" style="text-align:center" data-backupmsg>members 보관함 전체를 이 기기에 파일로 저장합니다. 서버는 바꾸지 않습니다.</p>` : ''}
+        ${FIRE && isAdmin() && window.GyojeokFB.movePhotos ? `<div class="card fieldset" style="margin-top:10px"><div class="legend">${icon('users')} 사진 따로 보관 (첫 열기 빠르게)</div>
+          <div class="tip" data-phmsg>교인 문서 안의 큰 사진을 별도 보관함으로 옮기고, 교인 문서에는 목록용 작은 사진만 남깁니다. 먼저 백업을 받아야 합니다.</div>
+          <div class="btn-row" style="flex-wrap:wrap;gap:6px;margin-top:8px"><button class="btn soft sm" data-ph="status">상태 보기</button><button class="btn soft sm" data-ph="test">5명 시험으로 옮기기</button><button class="btn soft sm" data-ph="all">나머지 모두 옮기기</button><button class="btn soft sm" data-ph="undo">시험한 5명 되돌리기</button></div></div>` : ''}
         ${DEMO ? '' : `<button class="btn danger" data-logout>${icon('logout')} 로그아웃</button>`}
       </div>
       <p class="tip" style="text-align:center;margin-top:24px">교적부 · 데이터는 교회 구글 시트에만 저장됩니다</p>`;
@@ -2864,6 +2880,23 @@
       toast('데모 데이터를 초기화했습니다');
     });
     $('[data-reload]', v).addEventListener('click', async () => { await load(true); toast('최신 데이터로 불러왔습니다'); });
+    $$('[data-ph]', v).forEach(bt => bt.addEventListener('click', async () => {
+      const msg = $('[data-phmsg]', v), k = bt.dataset.ph, G = window.GyojeokFB;
+      const show = h => { const el = $('[data-phmsg]'); if (el) el.innerHTML = h; };
+      if (k === 'all' && !confirm('나머지 교인 사진을 모두 옮길까요?\n(백업을 받아 두셨는지 확인해 주세요)')) return;
+      if (k === 'undo' && !confirm('따로 옮긴 사진 중 5명을 교인 문서 안으로 되돌릴까요?')) return;
+      busy(true);
+      try {
+        if (k === 'status') { const r = await G.photoStatus(); msg.innerHTML = `교인 ${r.total}명 · 아직 문서 안에 큰 사진 <b>${r.inline}명</b> · 따로 옮김 <b>${r.moved}명</b> · 사진 없음 ${r.none}명`; }
+        else if (k === 'undo') { const r = await G.unmovePhotos({ limit: 5, onStep: t => { msg.textContent = t; } }); await load(true); show(`<b>${r.restored}명</b>을 되돌렸습니다.`); }
+        else {
+          const r = await G.movePhotos({ limit: k === 'test' ? 5 : 100000, onStep: t => { msg.textContent = t; } });
+          const html = `<b>${r.moved}명 옮김</b> · 서버에서 다시 읽어 확인 <b>${r.verified}명 일치</b>${r.verified === r.moved ? ' ✔' : ' ✘ (확인 필요)'}<br>${r.sample.map(x => `${esc(x.name)} ${x.fullKB}KB → 목록용 ${x.thumbKB}KB`).join('<br>')}<br>교인 상세를 열어 사진이 잘 보이는지, 교인카드 인쇄의 세대주 사진이 선명한지 확인해 주세요.`;
+          await load(true); show(html);
+        }
+      } catch (e) { msg.textContent = e.message; }
+      finally { busy(false); }
+    }));
     $('[data-backup]', v)?.addEventListener('click', async () => {
       const msg = $('[data-backupmsg]', v);
       busy(true);
@@ -3378,7 +3411,24 @@
     showLogin(silent ? '로그인 시간이 지났습니다. 다시 로그인해 주세요.' : '');
   }
 
+  // 뒤에서 서버 확인이 끝나 자료가 바뀌었을 때: 화면만 다시 그림 (검색 칸에 치던 글자·커서는 그대로)
+  function applyBackground(d) {
+    if (d.error) { if (d.denied) logout(true); return; }
+    if (!d.me || d.me.financeOnly || (S.me && d.me.role !== S.me.role)) { load(); return; }
+    S.settings = { ...DEFAULT_SETTINGS, ...(d.settings || {}) };
+    Object.keys(S.settings).forEach(k => { if (S.settings[k] === '' && DEFAULT_SETTINGS[k] && /s$/.test(k)) S.settings[k] = DEFAULT_SETTINGS[k]; });
+    S.households = d.households || []; S.members = d.members || []; S.visits = d.visits || []; S.notes = d.notes || [];
+    S.me = d.me; S.users = d.users || [];
+    if (S.finOpen) return;
+    const ae = document.activeElement, keep = ae && ae.id && $('#view')?.contains(ae) ? { id: ae.id, v: ae.value, a: ae.selectionStart, b: ae.selectionEnd } : null;
+    const y = window.scrollY;
+    renderView();
+    window.scrollTo(0, y);
+    if (keep) { const el = document.getElementById(keep.id); if (el) { if (el.value !== keep.v) { el.value = keep.v; el.dispatchEvent(new Event('input')); } el.focus(); try { el.setSelectionRange(keep.a, keep.b); } catch (e) { /* 무시 */ } } }
+  }
+
   async function load(force) {
+    if (FIRE && window.GyojeokFB.onBackground) window.GyojeokFB.onBackground(applyBackground);
     busy(true);
     try {
       const d = await API.call('bootstrap', { force: !!force });

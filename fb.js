@@ -40,6 +40,9 @@
     try { const a = JSON.parse(localStorage.getItem('gj_timing') || '[]'); a.unshift(rec); localStorage.setItem('gj_timing', JSON.stringify(a.slice(0, 8))); } catch (e) { /* 무시 */ }
     console.info('[첫 열기 시간]', rec);
   }
+  function updateLastTiming() {
+    try { const a = JSON.parse(localStorage.getItem('gj_timing') || '[]'); if (a[0]) { a[0].marks = marks.slice(); localStorage.setItem('gj_timing', JSON.stringify(a)); } } catch (e) { /* 무시 */ }
+  }
   const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 무시 */ } };
   const lsDel = k => { try { localStorage.removeItem(k); } catch (e) { /* 무시 */ } };
@@ -247,7 +250,7 @@
   /* ---------- 기기 캐시 비우기 (로그아웃·계정 바뀜) ----------
    * Firestore 기기 저장(IndexedDB)과 동기화 기록(gj_sync:…)을 지움. 다른 창이 열려 있어 못 지우면 다음 시작 때 지움. */
   async function resetCache() {
-    Object.keys(localStorage).filter(k => /^gj_(sync|finonly):/.test(k)).forEach(lsDel);
+    Object.keys(localStorage).filter(k => /^gj_(sync|finonly|me):/.test(k)).forEach(lsDel);
     lsDel('gj_cache_uid');
     known.clear();
     try { await F.terminate(db); } catch (e) { /* 무시 */ }
@@ -316,9 +319,12 @@
   const syncKey = name => 'gj_sync:' + (auth.currentUser ? auth.currentUser.uid : '') + ':' + name;
   const syncLog = [];
   function maxTs(list, field, start) { let t = start || 0; list.forEach(x => { if (isTs(x[field])) t = Math.max(t, x[field].toMillis()); }); return t; }
+  const FULL_EVERY = 7 * 864e5;               // 서버에서 전체 받기: 일주일에 한 번 (또는 [새로 불러오기])
+  // tombs: 지움 표시 배열(또는 그 약속). 받아 온 뒤에 걸러 냄 → 지움 표시와 동시에 받을 수 있음
   async function syncCol(name, col, field, { force = false, tombs = null } = {}) {
     let st0 = null; try { st0 = JSON.parse(lsGet(syncKey(name))); } catch (e) { st0 = null; }
-    let mode = force ? 'full' : !st0 || st0.day !== ymdNow() ? 'full' : 'delta', list = null;
+    const stale = !st0 || !st0.fullAt || Date.now() - st0.fullAt > FULL_EVERY;
+    let mode = force || stale ? 'full' : 'delta', list = null;
     if (mode === 'delta') {
       try {
         const cached = await F.getDocsFromCache(col);
@@ -328,10 +334,6 @@
           const ch = await F.getDocs(F.query(col, F.where(field, '>=', since)));
           const map = new Map(cached.docs.map(d => [d.id, d.data()]));
           ch.docs.forEach(d => map.set(d.id, d.data()));
-          (tombs || []).forEach(t => {                                            // 다른 기기에서 지운 것
-            const cur = map.get(t.id);
-            if (cur && (!isTs(cur[field]) || cur[field].toMillis() <= t.at)) map.delete(t.id);
-          });
           list = [...map].map(([id, data]) => ({ ...data, id }));
           syncLog.push({ name, mode, cache: cached.size, changed: ch.size });
         }
@@ -344,13 +346,26 @@
     }
     mark(`${name}: ${mode === 'full' ? '전체 받음 ' + list.length + '건' : '바뀐 것만'}`);
     const last = maxTs(list, field, mode === 'full' ? 0 : st0.last);
-    lsSet(syncKey(name), JSON.stringify({ day: mode === 'full' ? ymdNow() : st0.day, last, n: list.length }));
-    return list;
+    lsSet(syncKey(name), JSON.stringify({ fullAt: mode === 'full' ? Date.now() : st0.fullAt, last, n: list.length }));
+    return dropTombs(list, field, await tombs);
+  }
+  // 다른 기기에서 지운 것 빼기 (지움 표시가 문서 수정 시각보다 나중이면)
+  function dropTombs(list, field, tl) {
+    if (!tl || !tl.length) return list;
+    const at = new Map(tl.map(t => [t.id, t.at]));
+    return list.filter(d => !at.has(d.id) || (isTs(d[field]) && d[field].toMillis() > at.get(d.id)));
+  }
+  // 기기 캐시에서만 꺼내기 (서버에 묻지 않음 → 요금·기다림 없음). 지움 표시도 캐시에서
+  async function cacheCol(col, field, tl) {
+    const sn = await F.getDocsFromCache(col);
+    return dropTombs(sn.docs.map(d => ({ ...d.data(), id: d.id })), field, tl);
   }
   // 지움 표시: 교적 문서를 지울 때 같은 묶음으로 남김 → 다른 기기가 '바뀐 것만' 물을 때 알아챔
   const tombRef = (table, id) => F.doc(db, ...ROOT, 'deleted', table + '__' + id);
   async function readTombs(force) {
-    const list = await syncCol('deleted', F.collection(db, ...ROOT, 'deleted'), 'updated', { force });
+    return tombsBy(await syncCol('deleted', F.collection(db, ...ROOT, 'deleted'), 'updated', { force }));
+  }
+  function tombsBy(list) {
     const by = {};
     list.forEach(t => { if (t.table && t.rid) (by[t.table] = by[t.table] || []).push({ id: t.rid, at: isTs(t.updated) ? t.updated.toMillis() : 0 }); });
     return by;
@@ -369,53 +384,222 @@
   }
 
   let openStats = null;
+  const meKey = () => 'gj_me:' + (auth.currentUser ? auth.currentUser.uid : '');
+  const sigOf = d => [d.me.role, d.me.finRole, d.members.length, d.households.length, d.visits.length, d.notes.length,
+    ...['members', 'households', 'visits', 'notes'].map(k => d[k].map(x => x.id + (x.updated || '')).join(','))].join('|');
+  let bgUpdate = null;                         // 앱이 넣어 줌: 뒤에서 서버 확인이 끝나고 바뀐 게 있으면 부름
+
+  // 열기: 기기에 저장된 자료가 있으면 그걸로 바로 화면을 띄우고, 서버 확인(권한·바뀐 것)은 뒤에서
   async function bootstrap(force) {
     await checkCacheOwner();
-    try { me = await whoami(); mark('권한 확인(whoami)'); }
-    catch (e) {
-      // 교적(members)이 규칙에 막힌 계정 → 재정 권한이 있으면 재정만
-      const r = await finRole();
-      if (!r) throw e;
-      me = { id: mail(), email: mail(), name: r.name || (auth.currentUser.displayName || (isIdEmail(mail()) ? idOf(mail()) : mail())), role: 'finance', finRole: r.role, financeOnly: true, idLogin: isIdEmail(mail()) };
-      meterReport('재정 전용 계정 열기');
-      return { me };
+    let cachedMe = null; try { cachedMe = JSON.parse(lsGet(meKey())); } catch (e) { cachedMe = null; }
+    if (!force && cachedMe && !cachedMe.financeOnly && lsGet(syncKey('members'))) {
+      try {
+        const quick = await fromCache(cachedMe);
+        mark('기기 저장 자료로 화면 준비');
+        openStats = { ...statsOf(quick.members), cacheFirst: true };
+        const sig0 = sigOf(quick);
+        serverOpen(false, cachedMe).then(d => {                 // 뒤에서 서버 확인
+          mark('뒤에서 서버 확인 끝'); updateLastTiming();
+          if (sigOf(d) !== sig0 && bgUpdate) bgUpdate(d);
+        }).catch(e => { if (bgUpdate) bgUpdate({ error: friendly(e), denied: denied(e) }); });
+        return quick;
+      } catch (e) { /* 캐시가 비었으면 아래(서버)로 */ }
     }
-    if (me.needsSetup) return { me };
-    if (me.role === 'admin') me.finRole = 'owner';            // 담임목사(교적 관리자) = 재정 관리자
-    else { const r = await finRole(); if (r) me.finRole = r.role; }
-    mark('재정 권한(finRole)');
-    const admin = me.role === 'admin';
-    let mem, hh, vis, nts, st, staff;
-    try {
-      const tombs = await readTombs(force);
-      mark('지움 표시(readTombs)');
-      [mem, hh, vis, nts, st, staff] = await Promise.all([
-        syncCol('members', F.collection(db, 'members'), 'updated', { force, tombs: tombs.members }).then(l => l.map(d => plain(d, d.id))),
-        syncCol('households', sub('households'), 'updated', { force, tombs: tombs.households }).then(l => l.map(d => plain(d, d.id))),
-        // 심방·메모: 교적을 쓰는 분(담임목사·교역자)이 모두 같이 봄 — 캐시 + 바뀐 것만
-        syncCol('visits', sub('visits'), 'updated', { force, tombs: tombs.visits }).then(l => l.map(d => plain(d, d.id))),
-        syncCol('notes', sub('notes'), 'updated', { force, tombs: tombs.notes }).then(l => l.map(d => plain(d, d.id))),
-        F.getDoc(cfgDoc('settings')),
-        F.getDocs(sub('staff')).then(rows)
-      ]);
-    } catch (e) { throw friendly(e); }
+    return serverOpen(force, cachedMe);
+  }
+
+  function shape(me0, st, staff, mem, hh, vis, nts) {
+    const admin = me0.role === 'admin';
+    photoSplitOn = !!(st && st.photoStore === 'split');
     const users = staff.map(u => ({ id: u.email || u.id, loginId: u.email || u.id, name: u.name, role: u.role, active: u.active || '1' }));
     const names = {}; users.forEach(u => { names[u.id] = u.name; });
-    if (ownerInfo && !names[ownerInfo.email]) names[ownerInfo.email] = ownerInfo.name;
+    const oi = ownerInfo || me0.ownerInfo;
+    if (oi && !names[oi.email]) names[oi.email] = oi.name;
     const withName = r => ({ ...r, ownerName: names[(r.owner || '').toLowerCase()] || r.authorName || '' });
-    meterReport(force ? '교적 새로 불러오기(전체)' : '교적 열기');
-    mark('자료 다 받음');
-    let pb = 0, pn = 0; mem.forEach(m => { if (m.photo) { pn++; pb += String(m.photo).length; } });
-    openStats = { members: mem.length, photoN: pn, photoKB: Math.round(pb / 1024), full: syncLog.slice(-5).some(x => x.name === 'members' && x.mode === 'full') };
     return {
-      me,
-      settings: st.exists() ? st.data() : {},
+      me: me0,
+      settings: st || {},
       members: mem.filter(m => !m.id.startsWith('_')).map(m => { remember(m); return { ...m, memberId: m.memberId || m.id }; }),
       households: hh,
       visits: vis.map(withName),
       notes: nts.map(withName),
       users: admin ? users : []
     };
+  }
+  const statsOf = mem => { let pb = 0, pn = 0; mem.forEach(m => { if (m.photo) { pn++; pb += String(m.photo).length; } }); return { members: mem.length, photoN: pn, photoKB: Math.round(pb / 1024) }; };
+  const P = (l, f) => l.map(d => plain(d, d.id));
+
+  async function fromCache(me0) {
+    me = me0;
+    const tl = tombsBy(await cacheCol(F.collection(db, ...ROOT, 'deleted'), 'updated', null));
+    const [mem, hh, vis, nts, st, staff] = await Promise.all([
+      cacheCol(F.collection(db, 'members'), 'updated', tl.members).then(P),
+      cacheCol(sub('households'), 'updated', tl.households).then(P),
+      cacheCol(sub('visits'), 'updated', tl.visits).then(P),
+      cacheCol(sub('notes'), 'updated', tl.notes).then(P),
+      F.getDocFromCache(cfgDoc('settings')).then(d => d.exists() ? d.data() : {}),
+      F.getDocsFromCache(sub('staff')).then(rows)
+    ]);
+    if (!mem.length) throw new Error('캐시 비었음');
+    return shape(me0, st, staff, mem, hh, vis, nts);
+  }
+
+  async function serverOpen(force, cachedMe) {
+    // 재정 전용으로 알려진 계정이 아니면 권한 확인과 자료 받기를 동시에 (지난번 권한을 아는 경우)
+    const known0 = cachedMe && !cachedMe.financeOnly && cachedMe.role;
+    const pWho = whoami().then(r => { mark('권한 확인(whoami)'); return r; });
+    const pFin = finRole().then(r => { mark('재정 권한(finRole)'); return r; });
+    let pData = null;
+    const startData = () => {
+      const pT = readTombs(force).then(t => { mark('지움 표시(readTombs)'); return t; });
+      return Promise.all([
+        syncCol('members', F.collection(db, 'members'), 'updated', { force, tombs: pT.then(t => t.members) }).then(P),
+        syncCol('households', sub('households'), 'updated', { force, tombs: pT.then(t => t.households) }).then(P),
+        // 심방·메모: 교적을 쓰는 분(담임목사·교역자)이 모두 같이 봄 — 캐시 + 바뀐 것만
+        syncCol('visits', sub('visits'), 'updated', { force, tombs: pT.then(t => t.visits) }).then(P),
+        syncCol('notes', sub('notes'), 'updated', { force, tombs: pT.then(t => t.notes) }).then(P),
+        F.getDoc(cfgDoc('settings')).then(d => d.exists() ? d.data() : {}),
+        F.getDocs(sub('staff')).then(rows)
+      ]);
+    };
+    if (known0) { pData = startData(); pData.catch(() => {}); }
+    let me0;
+    try { me0 = await pWho; }
+    catch (e) {
+      // 교적(members)이 규칙에 막힌 계정 → 재정 권한이 있으면 재정만
+      const r = await pFin;
+      if (!r) throw e;
+      me = { id: mail(), email: mail(), name: r.name || (auth.currentUser.displayName || (isIdEmail(mail()) ? idOf(mail()) : mail())), role: 'finance', finRole: r.role, financeOnly: true, idLogin: isIdEmail(mail()) };
+      lsSet(meKey(), JSON.stringify({ financeOnly: true }));
+      meterReport('재정 전용 계정 열기');
+      return { me };
+    }
+    me = me0;
+    if (me.needsSetup) return { me };
+    if (me.role === 'admin') { me.finRole = 'owner'; pFin.catch(() => {}); }   // 담임목사(교적 관리자) = 재정 관리자
+    else { const r = await pFin.catch(() => null); if (r) me.finRole = r.role; }
+    if (!pData) pData = startData();
+    let mem, hh, vis, nts, st, staff;
+    try { [mem, hh, vis, nts, st, staff] = await pData; } catch (e) { throw friendly(e); }
+    lsSet(meKey(), JSON.stringify({ ...me, ownerInfo }));
+    meterReport(force ? '교적 새로 불러오기(전체)' : '교적 열기');
+    mark('자료 다 받음');
+    if (!openStats) openStats = { ...statsOf(mem), full: syncLog.slice(-6).some(x => x.name === 'members' && x.mode === 'full') };
+    return shape(me, st, staff, mem, hh, vis, nts);
+  }
+
+
+  /* ---------- 교인 사진 따로 보관 ----------
+   * 큰 사진: members/_gyojeok/photos/{교인ID} = { photo, v, updated }  (members 보안 규칙이 그대로 적용됨)
+   * 교인 문서: photo = 목록용 작은 사진(3KB 안팎), photoFull = '1', photoV = 큰 사진의 판 번호
+   * 큰 사진은 상세·인쇄·교인 앱 사본을 만들 때만 읽고, 한 번 읽은 것은 기기 캐시에 남음 */
+  const BIG = 15000;
+  let photoSplitOn = false;                            // 설정 photoStore === 'split' (전체 옮기기를 마친 뒤 켜짐)                                   // 이보다 길면 '큰 사진'으로 봄 (작은 사진은 4~6천 자)
+  const photoRef = id => F.doc(db, ...ROOT, 'photos', String(id));
+  const photoMem = new Map();                          // 교인ID → { v, src } (이번 실행 중)
+  function thumbOf(src) {
+    if (!src || !/^data:image\//.test(src)) return Promise.resolve('');
+    return new Promise(res => {
+      const img = new Image();
+      img.onload = () => {
+        const sc = Math.min(1, 96 / img.naturalWidth);
+        const w = Math.max(1, Math.round(img.naturalWidth * sc)), h = Math.max(1, Math.round(img.naturalHeight * sc));
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+        let q = 0.72, out = c.toDataURL('image/jpeg', q);
+        while (out.length > 5200 && q > 0.3) { q -= 0.08; out = c.toDataURL('image/jpeg', q); }
+        res(out);
+      };
+      img.onerror = () => res('');
+      img.src = src;
+    });
+  }
+  // 큰 사진 가져오기: 이번 실행 기억 → 기기 캐시(판 번호가 같을 때) → 서버
+  async function fullPhoto(m) {
+    if (!m) return '';
+    if (m.photoFull !== '1') return m.photo || '';
+    const v = String(m.photoV || ''), hit = photoMem.get(m.id);
+    if (hit && hit.v === v) return hit.src;
+    let d = null;
+    try { const c = await F.getDocFromCache(photoRef(m.id)); if (c.exists() && String(c.data().v || '') === v) d = c.data(); } catch (e) { /* 캐시에 없음 */ }
+    if (!d) { try { const sv = await F.getDoc(photoRef(m.id)); if (sv.exists()) d = sv.data(); } catch (e) { d = null; } }
+    const src = d && d.photo ? d.photo : (m.photo || '');
+    photoMem.set(m.id, { v, src });
+    return src;
+  }
+  // 저장할 교인 줄에 큰 사진이 들어 있으면: 큰 사진은 따로, 교인 문서엔 작은 사진
+  async function splitPhoto(row, writes) {
+    if (!('photo' in row)) return;
+    const src = String(row.photo || '');
+    if (!src) {                                      // 사진 지움
+      if (known.get(row.id)?.photoFull) writes.push({ ref: photoRef(row.id), del: true });
+      row.photoFull = ''; row.photoV = '';
+      return;
+    }
+    if (src.length <= BIG) return;                   // 이미 작은 사진(따로 보관 중이면 그대로)
+    if (!photoSplitOn) { row.photoFull = ''; row.photoV = ''; return; }   // 아직 전체를 옮기기 전: 예전처럼 교인 문서에
+    const k = known.get(row.id); if (k && k.photoSig === sig(src) && !k.photoFull) return;
+    const v = String(Date.now());
+    writes.push({ ref: photoRef(row.id), data: { photo: src, v, updated: F.serverTimestamp() } });
+    photoMem.set(row.id, { v, src });
+    row.photo = await thumbOf(src) || src.slice(0, 0);
+    row.photoFull = '1'; row.photoV = v;
+  }
+  // 관리자 도구: 교인 문서 안의 큰 사진을 따로 옮기기 (limit: 몇 명까지, ids: 이 분들만) / 되돌리기
+  async function photoStatus() {
+    await load(); if (!me) me = await whoami();
+    const snap = await F.getDocsFromServer(F.collection(db, 'members'));
+    const all = snap.docs.filter(d => !d.id.startsWith('_')).map(d => ({ id: d.id, ...d.data() }));
+    return { total: all.length, inline: all.filter(m => String(m.photo || '').length > BIG).length, moved: all.filter(m => m.photoFull === '1').length, none: all.filter(m => !m.photo).length };
+  }
+  async function movePhotos({ limit = 5, onStep } = {}) {
+    await load(); if (!me) me = await whoami();
+    if (me.role !== 'admin') throw new Error('관리자만 할 수 있습니다.');
+    const last = Number(lsGet('gj_backup_at') || 0);
+    if (Date.now() - last > 3 * 864e5) throw new Error('먼저 [교적 백업 내려받기]로 백업을 받아 주세요. (최근 3일 안의 백업이 필요합니다)');
+    const snap = await F.getDocsFromServer(F.collection(db, 'members'));
+    const todo = snap.docs.filter(d => !d.id.startsWith('_') && String(d.data().photo || '').length > BIG).slice(0, limit);
+    const done = [];
+    for (let i = 0; i < todo.length; i += 50) {
+      const part = todo.slice(i, i + 50), b = F.writeBatch(db), items = [];
+      for (const d of part) {
+        const full = d.data().photo, v = String(Date.now()) + i, th = await thumbOf(full);
+        if (!th) continue;                                      // 그림으로 읽히지 않는 사진은 건너뜀(그대로 둠)
+        b.set(photoRef(d.id), { photo: full, v, updated: F.serverTimestamp() });
+        b.set(F.doc(db, 'members', d.id), { photo: th, photoFull: '1', photoV: v, updated: F.serverTimestamp() }, { merge: true });
+        items.push({ id: d.id, name: d.data().name || '', len: full.length, th: th.length });
+      }
+      await b.commit().catch(e => { throw friendly(e); });
+      done.push(...items);
+      onStep && onStep(`${done.length} / ${todo.length}명 옮김`);
+    }
+    // 확인: 서버에서 다시 읽어 큰 사진 글자 수가 원래와 같은지
+    let ok = 0;
+    for (const it of done) { const sv = await F.getDocFromServer(photoRef(it.id)); if (sv.exists() && String(sv.data().photo || '').length === it.len) ok++; }
+    if (limit >= 100000 && ok === done.length) {
+      const left = (await F.getDocsFromServer(F.collection(db, 'members'))).docs.filter(d => !d.id.startsWith('_') && String(d.data().photo || '').length > BIG).length;
+      if (!left) { await F.setDoc(cfgDoc('settings'), { photoStore: 'split' }, { merge: true }); photoSplitOn = true; }
+    }
+    return { moved: done.length, verified: ok, sample: done.slice(0, 5).map(x => ({ name: x.name, fullKB: Math.round(x.len / 1024), thumbKB: Math.round(x.th / 1024 * 10) / 10 })) };
+  }
+  async function unmovePhotos({ limit = 5, onStep } = {}) {
+    await load(); if (!me) me = await whoami();
+    if (me.role !== 'admin') throw new Error('관리자만 할 수 있습니다.');
+    const snap = await F.getDocsFromServer(F.collection(db, 'members'));
+    const todo = snap.docs.filter(d => d.data().photoFull === '1').slice(0, limit);
+    let n = 0;
+    for (const d of todo) {
+      const ph = await F.getDocFromServer(photoRef(d.id));
+      if (!ph.exists() || !ph.data().photo) continue;
+      const b = F.writeBatch(db);
+      b.set(F.doc(db, 'members', d.id), { photo: ph.data().photo, photoFull: '', photoV: '', updated: F.serverTimestamp() }, { merge: true });
+      b.delete(photoRef(d.id));
+      await b.commit().catch(e => { throw friendly(e); });
+      photoMem.delete(d.id); n++;
+      onStep && onStep(`${n}명 되돌림`);
+    }
+    return { restored: n };
   }
 
   /* ---------- 백업: members 보관함 전체(사진 포함)를 이 기기에 파일로 내려받기 (관리자) ----------
@@ -428,9 +612,10 @@
     const take = async (label, ref) => { onStep && onStep(label + ' 읽는 중…'); const sn = await F.getDocsFromServer(ref); return sn.docs.map(d => ({ id: d.id, data: enc(d.data()) })); };
     const out = { kind: 'gyojeok-members-backup', version: 1, at: new Date().toISOString(), by: me.email, project: CFG.FIREBASE.projectId, parts: {} };
     out.parts.members = await take('교인(사진 포함)', F.collection(db, 'members'));
-    for (const sb of ['households', 'visits', 'notes', 'staff', 'config', 'deleted']) out.parts['_gyojeok/' + sb] = await take(sb, F.collection(db, ...ROOT, sb));
+    for (const sb of ['households', 'visits', 'notes', 'staff', 'config', 'deleted', 'photos']) out.parts['_gyojeok/' + sb] = await take(sb, F.collection(db, ...ROOT, sb));
     const counts = Object.fromEntries(Object.entries(out.parts).map(([k, v]) => [k, v.length]));
     const photos = out.parts.members.filter(d => d.data.photo).length;
+    out.note = '사진: photoFull 이 1 인 교인의 큰 사진은 parts["_gyojeok/photos"] 에 있음';
     out.counts = counts; out.photos = photos;
     const text = JSON.stringify(out);
     const p2 = n => String(n).padStart(2, '0'), d = new Date();
@@ -438,6 +623,7 @@
     const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
     const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
+    lsSet('gj_backup_at', String(Date.now()));
     return { name, counts, photos, mb: Math.round(text.length / 1048576 * 10) / 10 };
   }
 
@@ -487,12 +673,12 @@
     });
   }
   const cardData = async m => {
-    const d = { name: String(m.name || '').trim(), photo: await smallPhoto(m.photo), updatedAt: new Date().toISOString() };
+    const d = { name: String(m.name || '').trim(), photo: await smallPhoto(await fullPhoto(m)), updatedAt: new Date().toISOString() };
     if (!cardsBasic) d.mokjang = String(m.group || '').trim().slice(0, 40);
     return d;
   };
   const basicOf = d => { const { mokjang, ...rest } = d; return rest; };
-  const remember = m => known.set(m.id, { name: m.name || '', phone: m.phone || '', status: m.status || '', group: m.group || '', photoSig: sig(m.photo),
+  const remember = m => known.set(m.id, { name: m.name || '', phone: m.phone || '', status: m.status || '', group: m.group || '', photoSig: sig(m.photo), photoFull: m.photoFull === '1',
     householdId: m.householdId || '', relation: m.relation || '', legacyId: String(m.legacyId || ''), birth: m.birth || '' });
   const denied = e => (e && e.code || '').includes('permission');
   // 사본 묶음 쓰기: mokjang 칸이 규칙에 막히면 세 칸으로 한 번 더
@@ -673,29 +859,31 @@
     if (!me) me = await whoami();
     const can = me.role === 'admin' || me.role === 'staff';
     const out = { households: [], members: [], visits: [], notes: [] };
-    const writes = [];
+    const writes = [], pend = [];
     ops.forEach(op => {
       if (!SUB[op.table] && op.table !== 'members') throw new Error('이 표는 바꿀 수 없습니다: ' + op.table);
       if ((op.table === 'members' || op.table === 'households') && !can) throw new Error('이 일을 할 권한이 없습니다.');
       if (op.op === 'remove') {
         (op.ids || []).forEach(id => {
           writes.push({ ref: docRef(op.table, id), del: true });
+          if (op.table === 'members') writes.push({ ref: photoRef(id), del: true });     // 따로 둔 큰 사진도
           writes.push({ ref: tombRef(op.table, id), data: { table: op.table, rid: String(id), by: me.id, updated: F.serverTimestamp() } });
         });
       } else {
         (op.rows || []).forEach(r => {
           const row = clean({ ...r, updated: F.serverTimestamp() });
-          if (op.table === 'members') row.memberId = row.memberId || row.id;   // 바뀌지 않는 고유 번호
+          if (op.table === 'members') { row.memberId = row.memberId || row.id; pend.push(row); }   // 바뀌지 않는 고유 번호
           if (op.table === 'visits' || op.table === 'notes') {
             const o = (row.owner || '').toLowerCase();
             row.owner = !o || o === 'owner' ? me.id : o;
             if (row.owner === me.id) row.authorName = me.name || '';      // 같이 보는 분께 작성자 이름 표시
           }
           writes.push({ ref: docRef(op.table, row.id), data: row });
-          out[op.table].push({ ...row, updated: now() });                    // 화면에는 글자로
+          if (op.table !== 'members') out[op.table].push({ ...row, updated: now() });   // 화면에는 글자로
         });
       }
     });
+    for (const row of pend) { await splitPhoto(row, writes); out.members.push({ ...row, updated: now() }); }
     await commit(writes);
     const memUp = out.members, memDel = ops.filter(o => o.op === 'remove' && o.table === 'members').flatMap(o => o.ids || []);
     if (memUp.length || memDel.length) {
@@ -896,9 +1084,11 @@
     fs: async () => { await load(); return { F, get db() { return db; }, get email() { return mail(); } }; },   // 재정 화면(finance.js)이 쓰는 통로 (캐시를 비운 뒤에도 새 db 를 보게)
     // 재정용 교인 명단: 캐시 + 바뀐 것만 (force: 서버에서 전체)
     syncDir: async force => { await load(); return (await syncCol('dir', F.collection(db, 'financeDirectory'), 'updatedAt', { force })).map(d => plain(d, d.id)); },
+    onBackground: cb => { bgUpdate = cb; },
     openDone: () => { if (!openStats) return; mark('화면 표시'); saveTiming(openStats); openStats = null; },
     timing: () => { try { return JSON.parse(localStorage.getItem('gj_timing') || '[]'); } catch (e) { return []; } },
     backup: (onStep) => backup(onStep),
+    photo: m => fullPhoto(m), photoStatus: () => photoStatus(), movePhotos: o => movePhotos(o), unmovePhotos: o => unmovePhotos(o),
     meter: () => ({ server: meter.server, cache: meter.cache, since: meter.since, log: syncLog.slice(-20) }),
     _meterReport: meterReport };   // 재정 화면(finance.js)이 쓰는 통로
 })();
