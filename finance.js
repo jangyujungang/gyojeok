@@ -2389,14 +2389,49 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         <tr><th>대표자</th><td><input class="fi" data-orgrep value="${esc(set.rep || '')}"></td><th>발급일</th><td><input class="fi fi-date" data-day value="${compact(today())}"></td></tr>
       </table>
       <div class="fin-hint">단체 정보는 [결재란설정] 화면의 ‘기부금 영수증 단체 정보’에 한 번 넣어 두면 자동으로 채워집니다.</div>
-      <div class="fin-actions"><button class="fb fb-dark fb-big" data-go3>발급하고 인쇄</button> <button class="fb fb-gray" data-close>닫기</button></div></div>`;
+      <div class="fin-actions"><button class="fb fb-gray fb-big" data-preview>미리보기 (발급 안 함)</button> <button class="fb fb-dark fb-big" data-go3>발급하고 인쇄</button> <button class="fb fb-gray" data-close>닫기</button></div>
+      <div class="fin-hint">[미리보기]는 실제 영수증과 같은 모양으로 보여 주되 ‘미리보기’ 표시가 찍히고, 발급번호·발급 대장에 아무것도 남기지 않습니다.</div></div>`;
     (document.querySelector(".fin") || document.body).appendChild(box);
     const close = () => box.remove();
     $('[data-close]', box).addEventListener('click', close);
+    const v = k => $(`[data-${k}]`, box).value.trim();
+    // 증명서 모양 (발급과 미리보기가 똑같이 씀). preview 면 번호 자리에 ‘미리보기’ 표시
+    const certHtml = (no, preview) => {
+      const rrn = v('rrn'), day = parseDay(v('day')) || today();
+      const rowsOut = [];
+      if (f.print === 'monthly') {
+        const byM = new Map(); list.forEach(e => { const k = e.date.slice(0, 7); byM.set(k, (byM.get(k) || 0) + (Number(e.amount) || 0)); });
+        [...byM.keys()].sort().forEach(k => rowsOut.push([k.replace('-', '.'), byM.get(k)]));
+      } else rowsOut.push([`${compact(f.from).slice(0, 4)}.${compact(f.from).slice(4, 6)} ~ ${compact(f.to).slice(0, 4)}.${compact(f.to).slice(4, 6)}`, total]);
+      const D = day.split('-');
+      return `<div class="cert${preview ? ' preview' : ''}">${preview ? '<div class="c-wm">미리보기</div>' : ''}
+        <div class="c-no">발급번호 ${preview ? '<b>미리보기 — 발급 전 (영수증으로 쓸 수 없음)</b>' : esc(no)}</div>
+        <h1>기 부 금 영 수 증</h1>
+        <table class="c-t"><tr><th colspan="4" class="c-h">① 기부자</th></tr>
+          <tr><th>성명(법인명)</th><td>${esc(v('n'))}</td><th>주민등록번호<br>(사업자등록번호)</th><td>${esc(rrn)}</td></tr>
+          <tr><th>주소(소재지)</th><td colspan="3">${esc(v('addr'))}</td></tr></table>
+        <table class="c-t"><tr><th colspan="4" class="c-h">② 기부금 단체</th></tr>
+          <tr><th>단 체 명</th><td>${esc(v('org'))}</td><th>사업자등록번호<br>(고유번호)</th><td>${esc(v('orgno'))}</td></tr>
+          <tr><th>소 재 지</th><td>${esc(v('orgaddr'))}</td><th>기부금공제대상<br>기부금단체 근거법령</th><td>${esc(set.law || '')}</td></tr></table>
+        <table class="c-t"><tr><th colspan="7" class="c-h">③ 기부내용</th></tr>
+          <tr><th>코드</th><th>구분</th><th>연월일</th><th colspan="3">내 용</th><th>금 액</th></tr>
+          <tr><th></th><th></th><th></th><th>품명</th><th>수량</th><th>단가</th><th></th></tr>
+          ${rowsOut.map(([d, a]) => `<tr><td>41</td><td>헌금</td><td>${esc(d)}</td><td>금전</td><td></td><td></td><td class="r">${won(a)}</td></tr>`).join('')}
+          <tr><th colspan="6">합 계</th><td class="r"><b>${won(total)}</b></td></tr>
+          ${f.memo ? `<tr><th>비고</th><td colspan="6">${esc(f.memo)}</td></tr>` : ''}</table>
+        <p class="c-p">「소득세법」 제34조, 「조세특례제한법」 제76조ㆍ제88조의4 및 「법인세법」 제24조에 따른 기부금을 위와 같이 기부하였음을 증명하여 주시기 바랍니다.</p>
+        <p class="c-d">${D[0]}년 ${Number(D[1])}월 ${Number(D[2])}일</p>
+        <p class="c-s">신청인 &nbsp;&nbsp;&nbsp;&nbsp; ${esc(v('n'))} &nbsp;&nbsp;&nbsp;&nbsp; (서명 또는 인)</p>
+        <p class="c-p">위와 같이 기부금을 기부받았음을 증명합니다.</p>
+        <p class="c-d">${D[0]}년 ${Number(D[1])}월 ${Number(D[2])}일</p>
+        <p class="c-s">기부금 수령인 &nbsp;&nbsp; ${esc(v('org'))} &nbsp; 대표 ${esc(v('orgrep'))} &nbsp;&nbsp;&nbsp;&nbsp; (서명 또는 인)</p>
+      </div>`;
+    };
+    const rrnOk = () => { const r = v('rrn'); if (r && !/^\d{6}-?\d{7}$/.test(r)) { toast('주민등록번호 모양을 확인해 주세요 (13자리)'); return false; } return true; };
+    // 미리보기: 서버에 아무것도 쓰지 않음 (발급 대장·발급번호·신청함 그대로). 입력 창도 열어 둠
+    $('[data-preview]', box).addEventListener('click', () => { if (!rrnOk()) return; printCert(certHtml('', true)); });
     $('[data-go3]', box).addEventListener('click', async () => {
-      const v = k => $(`[data-${k}]`, box).value.trim();
-      const rrn = v('rrn');
-      if (rrn && !/^\d{6}-?\d{7}$/.test(rrn)) return toast('주민등록번호 모양을 확인해 주세요 (13자리)');
+      if (!rrnOk()) return;
       const day = parseDay(v('day')) || today();
       // 발급번호: 회계연도-0001
       const { F, db } = await fs();
@@ -2418,35 +2453,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         if (!no) throw new Error('발급번호를 정하지 못했습니다. 다시 눌러 주세요.');
       } catch (e) { busy(false); return toast(denied(e) ? '발급 권한이 없습니다 (보안 규칙의 receipts 줄 확인)' : e.message); }
       busy(false);
-      // 기부 내용: 일반 = 한 줄(기간), 년간월별 = 달마다 한 줄
-      const rowsOut = [];
-      if (f.print === 'monthly') {
-        const byM = new Map(); list.forEach(e => { const k = e.date.slice(0, 7); byM.set(k, (byM.get(k) || 0) + (Number(e.amount) || 0)); });
-        [...byM.keys()].sort().forEach(k => rowsOut.push([k.replace('-', '.'), byM.get(k)]));
-      } else rowsOut.push([`${compact(f.from).slice(0, 4)}.${compact(f.from).slice(4, 6)} ~ ${compact(f.to).slice(0, 4)}.${compact(f.to).slice(4, 6)}`, total]);
-      const D = day.split('-');
-      const html = `<div class="cert">
-        <div class="c-no">발급번호 ${esc(no)}</div>
-        <h1>기 부 금 영 수 증</h1>
-        <table class="c-t"><tr><th colspan="4" class="c-h">① 기부자</th></tr>
-          <tr><th>성명(법인명)</th><td>${esc(v('n'))}</td><th>주민등록번호<br>(사업자등록번호)</th><td>${esc(rrn)}</td></tr>
-          <tr><th>주소(소재지)</th><td colspan="3">${esc(v('addr'))}</td></tr></table>
-        <table class="c-t"><tr><th colspan="4" class="c-h">② 기부금 단체</th></tr>
-          <tr><th>단 체 명</th><td>${esc(v('org'))}</td><th>사업자등록번호<br>(고유번호)</th><td>${esc(v('orgno'))}</td></tr>
-          <tr><th>소 재 지</th><td>${esc(v('orgaddr'))}</td><th>기부금공제대상<br>기부금단체 근거법령</th><td>${esc(set.law || '')}</td></tr></table>
-        <table class="c-t"><tr><th colspan="7" class="c-h">③ 기부내용</th></tr>
-          <tr><th>코드</th><th>구분</th><th>연월일</th><th colspan="3">내 용</th><th>금 액</th></tr>
-          <tr><th></th><th></th><th></th><th>품명</th><th>수량</th><th>단가</th><th></th></tr>
-          ${rowsOut.map(([d, a]) => `<tr><td>41</td><td>헌금</td><td>${esc(d)}</td><td>금전</td><td></td><td></td><td class="r">${won(a)}</td></tr>`).join('')}
-          <tr><th colspan="6">합 계</th><td class="r"><b>${won(total)}</b></td></tr>
-          ${f.memo ? `<tr><th>비고</th><td colspan="6">${esc(f.memo)}</td></tr>` : ''}</table>
-        <p class="c-p">「소득세법」 제34조, 「조세특례제한법」 제76조ㆍ제88조의4 및 「법인세법」 제24조에 따른 기부금을 위와 같이 기부하였음을 증명하여 주시기 바랍니다.</p>
-        <p class="c-d">${D[0]}년 ${Number(D[1])}월 ${Number(D[2])}일</p>
-        <p class="c-s">신청인 &nbsp;&nbsp;&nbsp;&nbsp; ${esc(v('n'))} &nbsp;&nbsp;&nbsp;&nbsp; (서명 또는 인)</p>
-        <p class="c-p">위와 같이 기부금을 기부받았음을 증명합니다.</p>
-        <p class="c-d">${D[0]}년 ${Number(D[1])}월 ${Number(D[2])}일</p>
-        <p class="c-s">기부금 수령인 &nbsp;&nbsp; ${esc(v('org'))} &nbsp; 대표 ${esc(v('orgrep'))} &nbsp;&nbsp;&nbsp;&nbsp; (서명 또는 인)</p>
-      </div>`;
+      const html = certHtml(no, false);
       close();                               // 주민등록번호·주소가 담긴 입력창은 바로 닫음
       printCert(html);
       toast(`발급번호 ${no}로 발급했습니다`);
@@ -2475,6 +2482,9 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       .c-p{margin:16px 4px 6px;line-height:1.7}
       .c-d{text-align:center;margin:8px 0}
       .c-s{text-align:right;margin:8px 10px 18px}
+      .cert.preview{position:relative}
+      .c-wm{position:absolute;left:0;right:0;top:38%;text-align:center;font-size:110px;font-weight:800;color:rgba(200,0,0,.13);transform:rotate(-24deg);pointer-events:none;letter-spacing:12px}
+      .cert.preview .c-no b{color:#c00}
       @page{size:A4;margin:10mm} *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     </style></head><body>${html}<script>setTimeout(function(){window.print();},300);<\/script></body></html>`);
     w.document.close();
