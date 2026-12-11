@@ -135,6 +135,7 @@
     wallet: '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M21 9h-5a3 3 0 0 0 0 6h5a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1z"/><circle cx="16.5" cy="12" r=".6" fill="currentColor"/>',
     refresh: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
     clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
     print: '<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>'
   };
   const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -515,6 +516,19 @@
       if (diff < days) out.push({ m, d, diff, lunar: isLunar(m) });
     });
     return out.sort((a, b) => a.diff - b.diff || a.m.name.localeCompare(b.m.name, 'ko'));
+  }
+
+  // 첫 열기 시간 (설정 화면): 최근 기록 몇 개를 단계별로
+  function timingHtml(list) {
+    if (!list || !list.length) return '';
+    const one = r => {
+      let prev = 0;
+      const steps = r.marks.map(([k, t]) => { const d = t - prev; prev = t; return `<tr><td>${esc(k)}</td><td class="num">${(t / 1000).toFixed(1)}초</td><td class="num">${d >= 300 ? '<b>' : ''}+${(d / 1000).toFixed(1)}${d >= 300 ? '</b>' : ''}</td></tr>`; }).join('');
+      return `<details class="card" style="margin:8px 0;padding:10px 12px"><summary><b>${esc(r.at)}</b> · ${r.full ? '전체 받기' : '바뀐 것만'} · 화면까지 <b>${((r.marks[r.marks.length - 1] || [0, 0])[1] / 1000).toFixed(1)}초</b></summary>
+        <table class="mini-table" style="width:100%;margin-top:6px;font-size:.88rem"><tr><th style="text-align:left">단계</th><th>누적</th><th>걸린 시간</th></tr>${steps}</table>
+        <div class="tip">교인 ${r.members}명 · 사진 ${r.photoN}명 · 사진 자료 약 ${(r.photoKB / 1024).toFixed(1)}MB</div></details>`;
+    };
+    return `<div style="margin:10px 0"><div class="tip" style="text-align:center">첫 열기 시간 (최근 ${list.length}번)</div>${list.slice(0, 4).map(one).join('')}</div>`;
   }
 
   function noteItem(n) {
@@ -2831,6 +2845,8 @@
       <div class="btn-row" style="margin-top:8px">
         <button class="btn" data-reload>${icon('refresh')} 새로 불러오기</button>
         ${FIRE && window.GyojeokFB.meter ? (mt => `<p class="tip" style="text-align:center">이번에 연 뒤 서버 읽기 ${mt.server.toLocaleString()}건 · 기기 캐시 ${mt.cache.toLocaleString()}건</p>`)(window.GyojeokFB.meter()) : ''}
+        ${FIRE && window.GyojeokFB.timing ? timingHtml(window.GyojeokFB.timing()) : ''}
+        ${FIRE && isAdmin() && window.GyojeokFB.backup ? `<button class="btn" data-backup>${icon('download')} 교적 백업 내려받기 (사진 포함)</button><p class="tip" style="text-align:center" data-backupmsg>members 보관함 전체를 이 기기에 파일로 저장합니다. 서버는 바꾸지 않습니다.</p>` : ''}
         ${DEMO ? '' : `<button class="btn danger" data-logout>${icon('logout')} 로그아웃</button>`}
       </div>
       <p class="tip" style="text-align:center;margin-top:24px">교적부 · 데이터는 교회 구글 시트에만 저장됩니다</p>`;
@@ -2848,6 +2864,15 @@
       toast('데모 데이터를 초기화했습니다');
     });
     $('[data-reload]', v).addEventListener('click', async () => { await load(true); toast('최신 데이터로 불러왔습니다'); });
+    $('[data-backup]', v)?.addEventListener('click', async () => {
+      const msg = $('[data-backupmsg]', v);
+      busy(true);
+      try {
+        const r = await window.GyojeokFB.backup(t => { msg.textContent = t; });
+        msg.innerHTML = `<b>백업 완료</b> · ${esc(r.name)} (${r.mb}MB)<br>교인 ${r.counts.members}건(사진 ${r.photos}명) · 세대 ${r.counts['_gyojeok/households']} · 심방 ${r.counts['_gyojeok/visits']} · 메모 ${r.counts['_gyojeok/notes']}<br>내려받기 폴더에 저장되었습니다. 깃허브에는 올리지 마세요.`;
+      } catch (e) { msg.textContent = '백업하지 못했습니다: ' + e.message; }
+      finally { busy(false); }
+    });
     $('[data-logout]', v)?.addEventListener('click', () => { if (confirm('로그아웃할까요?')) logout(); });
     const form = $('#setForm', v);
     if (!form) return;                       // 아래는 관리자 설정
@@ -3369,6 +3394,7 @@
       S.me = d.me || { id: 'owner', name: '관리자', role: 'admin' };      // 예전 서버는 관리자로
       S.users = d.users || [];
       renderShell();
+      if (FIRE) requestAnimationFrame(() => setTimeout(() => window.GyojeokFB.openDone && window.GyojeokFB.openDone(), 0));
     } catch (e) {
       if (FIRE) { showLogin(e.message); return; }
       if (S.token || DEMO) $('#root').innerHTML = `<div class="empty" style="padding-top:30vh"><b>데이터를 불러오지 못했습니다</b>${esc(e.message)}<br><br><button class="btn primary" onclick="location.reload()">다시 시도</button></div>`;

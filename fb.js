@@ -32,6 +32,14 @@
   let F = null, app, auth, db, me = null, sheetsToken = null, sheetsTokenAt = 0, redirectError = '';
   // 내 컴퓨터 시험장(에뮬레이터)에서만: localhost 이고 localStorage.__emu === '1' 일 때
   const EMU = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (() => { try { return localStorage.getItem('__emu') === '1'; } catch (e) { return false; } })();
+  /* ---------- 첫 열기 시간 재기 (단계별, 페이지를 연 순간부터 몇 초) ---------- */
+  const marks = [];
+  const mark = k => { marks.push([k, Math.round(performance.now())]); };
+  function saveTiming(extra) {
+    const rec = { at: new Date().toLocaleString('ko-KR'), marks: marks.slice(), ...extra };
+    try { const a = JSON.parse(localStorage.getItem('gj_timing') || '[]'); a.unshift(rec); localStorage.setItem('gj_timing', JSON.stringify(a.slice(0, 8))); } catch (e) { /* 무시 */ }
+    console.info('[첫 열기 시간]', rec);
+  }
   const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 무시 */ } };
   const lsDel = k => { try { localStorage.removeItem(k); } catch (e) { /* 무시 */ } };
@@ -55,13 +63,16 @@
       import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`)
     ]);
     F = { ...a, ...au, ...fs };
+    mark('파이어베이스 불러옴');
     meterWrap();
     app = F.initializeApp(CFG.FIREBASE);
     await appCheck(app);
+    mark('앱 확인(App Check) 준비');
     auth = F.getAuth(app);
     if (EMU) F.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
     try { await F.setPersistence(auth, F.browserLocalPersistence); } catch (e) { /* 기본값 사용 */ }
     await makeDb();
+    mark('저장소 준비');
     return F;
   }
 
@@ -214,6 +225,7 @@
     // 휴대폰에서 다른 방식(리디렉트)으로 로그인한 뒤 돌아왔을 때 생긴 오류는 로그인 화면에 보여 줌
     try { await F.getRedirectResult(auth); redirectError = ''; } catch (e) { redirectError = friendly(e).message; }
     await new Promise(res => { const off = F.onAuthStateChanged(auth, () => { off(); res(); }); });
+    mark('로그인 확인');
     return auth.currentUser;
   }
 
@@ -330,6 +342,7 @@
       list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
       syncLog.push({ name, mode, server: snap.size });
     }
+    mark(`${name}: ${mode === 'full' ? '전체 받음 ' + list.length + '건' : '바뀐 것만'}`);
     const last = maxTs(list, field, mode === 'full' ? 0 : st0.last);
     lsSet(syncKey(name), JSON.stringify({ day: mode === 'full' ? ymdNow() : st0.day, last, n: list.length }));
     return list;
@@ -355,9 +368,10 @@
     } catch (e) { return null; }
   }
 
+  let openStats = null;
   async function bootstrap(force) {
     await checkCacheOwner();
-    try { me = await whoami(); }
+    try { me = await whoami(); mark('권한 확인(whoami)'); }
     catch (e) {
       // 교적(members)이 규칙에 막힌 계정 → 재정 권한이 있으면 재정만
       const r = await finRole();
@@ -369,10 +383,12 @@
     if (me.needsSetup) return { me };
     if (me.role === 'admin') me.finRole = 'owner';            // 담임목사(교적 관리자) = 재정 관리자
     else { const r = await finRole(); if (r) me.finRole = r.role; }
+    mark('재정 권한(finRole)');
     const admin = me.role === 'admin';
     let mem, hh, vis, nts, st, staff;
     try {
       const tombs = await readTombs(force);
+      mark('지움 표시(readTombs)');
       [mem, hh, vis, nts, st, staff] = await Promise.all([
         syncCol('members', F.collection(db, 'members'), 'updated', { force, tombs: tombs.members }).then(l => l.map(d => plain(d, d.id))),
         syncCol('households', sub('households'), 'updated', { force, tombs: tombs.households }).then(l => l.map(d => plain(d, d.id))),
@@ -388,6 +404,9 @@
     if (ownerInfo && !names[ownerInfo.email]) names[ownerInfo.email] = ownerInfo.name;
     const withName = r => ({ ...r, ownerName: names[(r.owner || '').toLowerCase()] || r.authorName || '' });
     meterReport(force ? '교적 새로 불러오기(전체)' : '교적 열기');
+    mark('자료 다 받음');
+    let pb = 0, pn = 0; mem.forEach(m => { if (m.photo) { pn++; pb += String(m.photo).length; } });
+    openStats = { members: mem.length, photoN: pn, photoKB: Math.round(pb / 1024), full: syncLog.slice(-5).some(x => x.name === 'members' && x.mode === 'full') };
     return {
       me,
       settings: st.exists() ? st.data() : {},
@@ -397,6 +416,29 @@
       notes: nts.map(withName),
       users: admin ? users : []
     };
+  }
+
+  /* ---------- 백업: members 보관함 전체(사진 포함)를 이 기기에 파일로 내려받기 (관리자) ----------
+   * 서버에서 직접 읽음(캐시 안 씀). 서버에 아무것도 쓰지 않음. 수정 시각(Timestamp)은 {"_ts": 밀리초}로 적음. */
+  async function backup(onStep) {
+    await load();
+    if (!me) me = await whoami();
+    if (me.role !== 'admin') throw new Error('관리자만 백업할 수 있습니다.');
+    const enc = v => isTs(v) ? { _ts: v.toMillis() } : Array.isArray(v) ? v.map(enc) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) : v;
+    const take = async (label, ref) => { onStep && onStep(label + ' 읽는 중…'); const sn = await F.getDocsFromServer(ref); return sn.docs.map(d => ({ id: d.id, data: enc(d.data()) })); };
+    const out = { kind: 'gyojeok-members-backup', version: 1, at: new Date().toISOString(), by: me.email, project: CFG.FIREBASE.projectId, parts: {} };
+    out.parts.members = await take('교인(사진 포함)', F.collection(db, 'members'));
+    for (const sb of ['households', 'visits', 'notes', 'staff', 'config', 'deleted']) out.parts['_gyojeok/' + sb] = await take(sb, F.collection(db, ...ROOT, sb));
+    const counts = Object.fromEntries(Object.entries(out.parts).map(([k, v]) => [k, v.length]));
+    const photos = out.parts.members.filter(d => d.data.photo).length;
+    out.counts = counts; out.photos = photos;
+    const text = JSON.stringify(out);
+    const p2 = n => String(n).padStart(2, '0'), d = new Date();
+    const name = `gyojeok-backup-members-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}.json`;
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return { name, counts, photos, mb: Math.round(text.length / 1048576 * 10) / 10 };
   }
 
   /* ---------- 교인 앱용 사본 (memberCards) ----------
@@ -854,6 +896,9 @@
     fs: async () => { await load(); return { F, get db() { return db; }, get email() { return mail(); } }; },   // 재정 화면(finance.js)이 쓰는 통로 (캐시를 비운 뒤에도 새 db 를 보게)
     // 재정용 교인 명단: 캐시 + 바뀐 것만 (force: 서버에서 전체)
     syncDir: async force => { await load(); return (await syncCol('dir', F.collection(db, 'financeDirectory'), 'updatedAt', { force })).map(d => plain(d, d.id)); },
+    openDone: () => { if (!openStats) return; mark('화면 표시'); saveTiming(openStats); openStats = null; },
+    timing: () => { try { return JSON.parse(localStorage.getItem('gj_timing') || '[]'); } catch (e) { return []; } },
+    backup: (onStep) => backup(onStep),
     meter: () => ({ server: meter.server, cache: meter.cache, since: meter.since, log: syncLog.slice(-20) }),
     _meterReport: meterReport };   // 재정 화면(finance.js)이 쓰는 통로
 })();
