@@ -3035,6 +3035,7 @@
   const IS_SAMSUNG = /SamsungBrowser/i.test(UA);
   const STANDALONE = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   let installPrompt = null;
+  document.addEventListener('click', e => { const c = e.target.closest('.ch-card'); if (c) c.classList.toggle('open'); });   // 교회 일정: 눌러서 긴 제목 펼치기·접기
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; if (S.finOpen) window.GyojeokFinance?.refresh?.(); else if (S.view === 'settings') renderView(); });
   window.addEventListener('appinstalled', () => { installPrompt = null; toast('홈 화면에 설치했습니다'); });
 

@@ -661,7 +661,11 @@ body { background: var(--bg); color: var(--ink); }
 :root[data-theme="dark"] .ch-head, :root[data-theme="dark"] .ch-time { color: #d9b77a; }
 :root[data-theme="dark"] .ch-box { border-left-color: #d9b77a; }
 .ch-card { padding: 14px 16px; }
-.ch-card .vtop { cursor: default; }
+.ch-card .vtop { cursor: pointer; min-width: 0; }
+/* 교회 일정: 제목은 한 줄만 (넘치면 …), 누르면 펼쳐서 전체 보기 */
+.ch-card .vmain { flex: 1; min-width: 0; }
+.ch-card .vtitle, .ch-card .vsub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ch-card.open .vtitle, .ch-card.open .vsub { white-space: normal; overflow: visible; }
 .ch-card .vtime { color: #8a6d3b; }
 .ch-card .vtime:only-child, .ch-card .vtime { font-variant-numeric: tabular-nums; }
 .ch-badge { background: #f3ead9; color: #8a6d3b; }
