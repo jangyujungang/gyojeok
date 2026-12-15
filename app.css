@@ -861,3 +861,13 @@ input, select, textarea { max-width: 100%; }
 /* 휴대폰 맨 위 상태 표시줄과 이어지도록: 위 띠·아래 탭 모서리를 곧게 (둥근 모서리 틈으로 흰 바탕이 보이던 것) */
 :root[data-theme="pop"] .topbar, :root[data-theme="sky"] .topbar { border-radius: 0; }
 :root[data-theme="pop"] .nav, :root[data-theme="sky"] .nav { border-radius: 0; }
+
+/* 산뜻·하늘: 맨 아래 내용과 아래 탭 사이를 위 띠와 첫 내용 사이(18px)와 같게 */
+:root[data-theme="pop"] .app, :root[data-theme="sky"] .app { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); }
+:root[data-theme="pop"] main > :last-child, :root[data-theme="sky"] main > :last-child { margin-bottom: 0; }
+/* 산뜻·하늘: 날짜 뒤에 요일을 한 줄로, 머리 칸은 얇게 */
+:root[data-theme="pop"] .today-hero, :root[data-theme="sky"] .today-hero { padding: 18px 18px 16px; }
+:root[data-theme="pop"] .th-date, :root[data-theme="sky"] .th-date { display: inline; font-size: 2.5rem; }
+:root[data-theme="pop"] .th-dow, :root[data-theme="sky"] .th-dow { display: inline; margin: 0 0 0 10px; font-size: 1.05rem; vertical-align: .35em; }
+:root[data-theme="pop"] .th-stats, :root[data-theme="sky"] .th-stats { margin-top: 14px; }
+@media (max-width: 480px) { :root[data-theme="pop"] .th-date, :root[data-theme="sky"] .th-date { font-size: 2.2rem; } }
