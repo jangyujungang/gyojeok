@@ -991,3 +991,6 @@ main > :last-child { margin-bottom: 0; }
 /* 메모 적기 칸 오른쪽에 보이던 회색 스크롤 막대 없애기 (모든 테마) */
 .memo-input textarea { box-sizing: border-box; scrollbar-width: none; -ms-overflow-style: none; }
 .memo-input textarea::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* 심방 탭: 그날 심방이 없어도 동선 보기를 심방 잡기와 같은 진한 색으로 (누르는 것만 막힘) */
+.btn[data-route][disabled] { opacity: 1; }
