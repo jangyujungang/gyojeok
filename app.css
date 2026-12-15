@@ -978,3 +978,12 @@ main > :last-child { margin-bottom: 0; }
 :root:is([data-theme="pop"], [data-theme="sky"]) .style-btn, :root:is([data-theme="pop"], [data-theme="sky"]) .theme-btn { border-radius: 12px; }
 :root[data-theme="pop"] .nav button.on svg.i { border-radius: 10px; }
 :root[data-theme="pop"] .today-hero::after { display: none; }
+
+/* 클래식(기본·숲·와인·어두운 화면)도 모서리를 햇살처럼 덜 둥글게 */
+:root:not([data-theme="pop"]):not([data-theme="sky"]):not([data-theme="sun"]) { --radius: 12px; }
+.card, .sec-toggle, .style-btn, .theme-btn { border-radius: 12px; }
+.btn, .btn.sm, .list-head .btn, .members-hint .btn-row > .btn { border-radius: 10px; }
+.search input { border-radius: 12px; }
+.filters select { border-radius: 10px; }
+.mh-stats button, .th-stats button { border-radius: 12px; }
+.cal-day.sel { border-radius: 10px; }

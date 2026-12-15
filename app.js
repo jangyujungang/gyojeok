@@ -1487,7 +1487,7 @@
       <div class="btn-row" style="margin-bottom:12px">
         <button class="btn primary" data-new>${icon('plus')} 심방 잡기</button>
         <button class="btn soft" data-route ${dayList.length ? '' : 'disabled'}>${icon('map')} 동선 보기</button>
-        <button class="btn soft" data-daycards ${dayList.some(x => x.status !== '취소') ? '' : 'disabled'}>${icon('print')} 교인카드</button>
+        <button class="btn primary" data-daycards ${dayList.some(x => x.status !== '취소') ? '' : 'disabled'}>${icon('print')} 교인카드</button>
       </div>
       ${churchBlock(sel, '이날 교회 일정')}
       <div class="vlist">
