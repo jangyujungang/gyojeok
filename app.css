@@ -871,3 +871,7 @@ input, select, textarea { max-width: 100%; }
 :root[data-theme="pop"] .th-dow, :root[data-theme="sky"] .th-dow { display: inline; margin: 0 0 0 10px; font-size: 1.05rem; vertical-align: .35em; }
 :root[data-theme="pop"] .th-stats, :root[data-theme="sky"] .th-stats { margin-top: 14px; }
 @media (max-width: 480px) { :root[data-theme="pop"] .th-date, :root[data-theme="sky"] .th-date { font-size: 2.2rem; } }
+/* 산뜻·하늘: 오늘 탭 맨 아래(이번 주 생일 줄) 뒤에 남던 여백 없앰 */
+:root[data-theme="pop"] #homeBody > div[style*="height:8px"], :root[data-theme="sky"] #homeBody > div[style*="height:8px"] { display: none; }
+:root[data-theme="pop"] .sec-toggle, :root[data-theme="sky"] .sec-toggle { margin-bottom: 0; }
+:root[data-theme="pop"] .sec-toggle + .bday-list, :root[data-theme="sky"] .sec-toggle + .bday-list { margin-top: 6px; }
