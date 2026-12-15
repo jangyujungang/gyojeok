@@ -2869,8 +2869,14 @@
     $('[data-pw]', v)?.addEventListener('click', openPassword);
     // 파이어베이스: 교적·재정 권한을 한 화면(재정 → 사용자 권한 관리)에서
     $('[data-users]', v)?.addEventListener('click', () => { if (FIRE) openFinance(S.me, 'roles'); else openUsers(); });
+    $$('[data-style-pick]', v).forEach(bt => bt.addEventListener('click', () => {
+      const now = document.documentElement.dataset.theme;
+      if (CLASSIC.includes(now)) store.set('gj_theme_classic', now);   // 클래식 색 기억
+      const k = bt.dataset.stylePick === 'classic' ? (store.get('gj_theme_classic') || 'wine') : bt.dataset.stylePick;
+      store.set('gj_theme', k); applyTheme(k); renderView();
+    }));
     $$('[data-theme-pick]', v).forEach(bt => bt.addEventListener('click', () => {
-      store.set('gj_theme', bt.dataset.themePick); applyTheme(bt.dataset.themePick); renderView();
+      store.set('gj_theme', bt.dataset.themePick); store.set('gj_theme_classic', bt.dataset.themePick); applyTheme(bt.dataset.themePick); renderView();
     }));
     bindInstallCard(v);
     $('[data-reset]', v)?.addEventListener('click', async () => {
@@ -3289,7 +3295,7 @@
   }
 
   /* ---------- 화면 테마 (기기마다 저장) ---------- */
-  const THEMES = [['navy', '기본', '#24477a'], ['forest', '숲', '#2f6b4f'], ['wine', '와인', '#7a2f45'], ['dark', '어두운 화면', '#1c222c'], ['pop', '새 디자인 A', '#1d4fb8']];
+  const THEMES = [['navy', '기본', '#24477a'], ['forest', '숲', '#2f6b4f'], ['wine', '와인', '#7a2f45'], ['dark', '어두운 화면', '#1c222c'], ['pop', '산뜻', '#1d4fb8']];
   function applyTheme(t) {
     const th = THEMES.some(x => x[0] === t) ? t : 'navy';
     document.documentElement.dataset.theme = th;
@@ -3298,13 +3304,27 @@
   }
   try { const qt = new URLSearchParams(location.search).get('theme'); if (qt) store.set('gj_theme', qt); } catch (e) { /* 무시 */ }   // ?theme=pop 으로 바로 바꿔 보기
   applyTheme(store.get('gj_theme'));
+  // 스타일 4칸: 클래식(지금까지 모양, 색 4가지) · 산뜻 · 그리고 앞으로 넣을 두 칸
+  const STYLES = [
+    { k: 'classic', l: '클래식', d: '지금까지 쓰던 모양', sw: ['#7a2f45', '#24477a', '#2f6b4f'] },
+    { k: 'pop', l: '산뜻', d: '파랑·분홍, 둥근 알약 단추', sw: ['#1d4fb8', '#ffb3c7', '#1fc79a'] },
+    { k: '', l: '스타일 3', d: '준비 중', sw: [] },
+    { k: '', l: '스타일 4', d: '준비 중', sw: [] }
+  ];
+  const CLASSIC = ['navy', 'forest', 'wine', 'dark'];
   function themeCard() {
     const cur = document.documentElement.dataset.theme || 'navy';
+    const isClassic = CLASSIC.includes(cur);
+    const styleOf = isClassic ? 'classic' : cur;
     return `<div class="card fieldset" style="margin-bottom:16px">
-      <div class="legend">${icon('sliders')} 화면 테마</div>
-      <div class="theme-grid">${THEMES.map(([k, l, c]) => `<button class="theme-btn ${cur === k ? 'on' : ''}" data-theme-pick="${k}">
-        <span class="sw" style="background:${c}"></span><span>${l}</span></button>`).join('')}</div>
-      <div class="tip">테마는 이 기기에만 적용됩니다.</div>
+      <div class="legend">${icon('sliders')} 화면 스타일</div>
+      <div class="style-grid">${STYLES.map(st => `<button class="style-btn ${st.k && styleOf === st.k ? 'on' : ''}" ${st.k ? `data-style-pick="${st.k}"` : 'disabled'}>
+        <span class="sws">${st.sw.length ? st.sw.map(c => `<i style="background:${c}"></i>`).join('') : '<i class="none"></i>'}</span>
+        <b>${st.l}</b><small>${st.d}</small></button>`).join('')}</div>
+      ${isClassic ? `<div class="legend" style="font-size:1rem;margin-top:4px">클래식 색</div>
+      <div class="theme-grid">${THEMES.filter(x => CLASSIC.includes(x[0])).map(([k, l, c]) => `<button class="theme-btn ${cur === k ? 'on' : ''}" data-theme-pick="${k}">
+        <span class="sw" style="background:${c}"></span><span>${l}</span></button>`).join('')}</div>` : ''}
+      <div class="tip">스타일은 이 기기에만 적용됩니다.</div>
     </div>`;
   }
 
