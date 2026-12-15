@@ -1485,9 +1485,9 @@
       <h2 class="sec"><span class="ttl">${esc(fmtDay(sel))}</span> <span class="count">${dayList.length}건</span><span class="grow"></span>
         ${sel !== today() ? `<button class="btn sm" data-today>오늘</button>` : ''}</h2>
       <div class="btn-row" style="margin-bottom:12px">
-        <button class="btn primary" data-new>${icon('plus')} 심방 잡기</button>
-        <button class="btn primary" data-daycards ${dayList.some(x => x.status !== '취소') ? '' : 'disabled'}>${icon('print')} 교인카드</button>
         <button class="btn ${dayList.length ? 'primary' : 'soft'}" data-route ${dayList.length ? '' : 'disabled'}>${icon('map')} 동선 보기</button>
+        <button class="btn ${dayList.some(x => x.status !== '취소') ? 'primary' : 'soft'}" data-daycards ${dayList.some(x => x.status !== '취소') ? '' : 'disabled'}>${icon('print')} 교인카드</button>
+        <button class="btn primary" data-new>${icon('plus')} 심방 잡기</button>
       </div>
       ${churchBlock(sel, '이날 교회 일정')}
       <div class="vlist">
