@@ -615,8 +615,8 @@
         ${notesSupported() ? `
         <div class="seg memo-kind">${NOTE_KINDS.map(([k, l]) => `<label><input type="radio" name="nk" value="${k}" ${kind === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
         <div class="memo-input">
-          <textarea id="memoText" rows="1" placeholder="${kind === 'todo' ? '할 일 적기' : kind === 'pray' ? '기도제목 적기' : '메모 적기'}"></textarea>
-          <button class="btn primary" data-addnote>${icon('plus')} 적기</button>
+          <textarea id="memoText" rows="1" placeholder="${kind === 'todo' ? '할 일 쓰기' : kind === 'pray' ? '기도제목 쓰기' : '메모 쓰기'}"></textarea>
+          <button class="btn primary" data-addnote>${icon('plus')} 쓰기</button>
         </div>
         <div class="note-list">${notes.slice(0, S.notesMore ? notes.length : 3).map(noteItem).join('') || '<div class="muted" style="padding:6px 2px">아직 메모가 없습니다.</div>'}</div>
         ${notes.length > 3 ? `<button class="more-btn ${S.notesMore ? 'up' : ''}" data-notesmore>${S.notesMore ? '접기' : `더보기 <b>${notes.length - 3}개</b>`} ${icon('right')}</button>` : ''}`
@@ -675,7 +675,7 @@
     $$('[name=nk]', v).forEach(r => r.addEventListener('change', () => {
       S.noteKind = r.value;
       const ta = $('#memoText', v);
-      ta.placeholder = r.value === 'todo' ? '할 일 적기' : r.value === 'pray' ? '기도제목 적기' : '메모 적기';
+      ta.placeholder = r.value === 'todo' ? '할 일 쓰기' : r.value === 'pray' ? '기도제목 쓰기' : '메모 쓰기';
       ta.focus();
     }));
     const add = $('[data-addnote]', v);
