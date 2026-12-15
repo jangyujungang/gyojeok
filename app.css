@@ -857,3 +857,7 @@ input, select, textarea { max-width: 100%; }
 :root[data-theme="sky"] .ch-badge { background: #fff3dc; color: #c07812; }
 :root[data-theme="sky"] h2.sec { font-weight: 800; }
 :root[data-theme="sky"] .sheet-head { background: var(--card); }
+
+/* 휴대폰 맨 위 상태 표시줄과 이어지도록: 위 띠·아래 탭 모서리를 곧게 (둥근 모서리 틈으로 흰 바탕이 보이던 것) */
+:root[data-theme="pop"] .topbar, :root[data-theme="sky"] .topbar { border-radius: 0; }
+:root[data-theme="pop"] .nav, :root[data-theme="sky"] .nav { border-radius: 0; }
