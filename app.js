@@ -3295,7 +3295,7 @@
   }
 
   /* ---------- 화면 테마 (기기마다 저장) ---------- */
-  const THEMES = [['navy', '기본', '#24477a'], ['forest', '숲', '#2f6b4f'], ['wine', '와인', '#7a2f45'], ['dark', '어두운 화면', '#1c222c'], ['pop', '산뜻', '#1d4fb8'], ['sky', '하늘', '#ffffff']];
+  const THEMES = [['navy', '기본', '#24477a'], ['forest', '숲', '#2f6b4f'], ['wine', '와인', '#7a2f45'], ['dark', '어두운 화면', '#1c222c'], ['pop', '산뜻', '#1d4fb8'], ['sky', '하늘', '#ffffff'], ['sun', '햇살', '#ffffff']];
   function applyTheme(t) {
     const th = THEMES.some(x => x[0] === t) ? t : 'navy';
     document.documentElement.dataset.theme = th;
@@ -3309,7 +3309,7 @@
     { k: 'classic', l: '클래식', d: '지금까지 쓰던 모양', sw: ['#7a2f45', '#24477a', '#2f6b4f'] },
     { k: 'pop', l: '산뜻', d: '파랑·분홍, 둥근 알약 단추', sw: ['#1d4fb8', '#ffb3c7', '#1fc79a'] },
     { k: 'sky', l: '하늘', d: '흰 바탕, 하늘색 그라데이션', sw: ['#8fd6fb', '#5a8fe0', '#b4f7e2'] },
-    { k: '', l: '스타일 4', d: '준비 중', sw: [] }
+    { k: 'sun', l: '햇살', d: '흰 바탕, 겨자빛 노랑', sw: ['#f9c51c', '#e8462c', '#262626'] }
   ];
   const CLASSIC = ['navy', 'forest', 'wine', 'dark'];
   function themeCard() {

@@ -875,3 +875,78 @@ input, select, textarea { max-width: 100%; }
 :root[data-theme="pop"] #homeBody > div[style*="height:8px"], :root[data-theme="sky"] #homeBody > div[style*="height:8px"] { display: none; }
 :root[data-theme="pop"] .sec-toggle, :root[data-theme="sky"] .sec-toggle { margin-bottom: 0; }
 :root[data-theme="pop"] .sec-toggle + .bday-list, :root[data-theme="sky"] .sec-toggle + .bday-list { margin-top: 6px; }
+
+/* ====================== 스타일 4: 햇살 (sun) — 흰 바탕, 겨자빛 노랑, 단정한 목록 ====================== */
+:root[data-theme="sun"] {
+  --primary: #e8a300; --primary-2: #fff5d4; --hero-a: #fcd23c; --hero-b: #f5b400;
+  --yel: #f9c51c; --red: #e8462c; --dark: #262626;
+  --accent: #2f9e5a; --accent-2: #e3f5ea; --warn: #e07b00; --warn-2: #fff1dc;
+  --danger: #e8462c; --danger-2: #fdebe7;
+  --bg: #f3f3f3; --card: #ffffff; --soft: #f1f1f1; --card-2: #fafafa;
+  --ink: #262626; --ink-2: #555; --ink-3: #999; --line: #ececec; --line-strong: #dcdcdc;
+  --radius: 12px;
+  --shadow: 0 1px 2px rgba(0,0,0,.05);
+}
+:root[data-theme="sun"] .topbar { background: #fff; color: var(--dark); border-bottom: 1px solid var(--line); }
+:root[data-theme="sun"] .fin-chip { background: #fff; color: var(--dark); border: 1px solid var(--line-strong); }
+:root[data-theme="sun"] .me-chip { background: var(--yel); color: var(--dark); }
+:root[data-theme="sun"] .nav { background: #fff; border-top: 1px solid var(--line); box-shadow: none; }
+:root[data-theme="sun"] .nav button { color: #8a8a8a; }
+:root[data-theme="sun"] .nav button.on { color: var(--primary); }
+:root[data-theme="sun"] .nav button.on::after { display: none; }
+:root[data-theme="sun"] .card { border: 1px solid var(--line); }
+/* 단추 */
+:root[data-theme="sun"] .btn { border-radius: 10px; }
+:root[data-theme="sun"] .btn.primary { background: var(--yel); border-color: var(--yel); color: var(--dark); }
+:root[data-theme="sun"] .btn.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+:root[data-theme="sun"] .btn.soft { background: var(--primary-2); color: #9a6a00; border-color: transparent; }
+:root[data-theme="sun"] .btn:not(.primary):not(.accent):not(.soft):not(.danger) { background: #fff; border: 1px solid var(--line-strong); color: var(--dark); }
+/* 검색·고르기 */
+:root[data-theme="sun"] .search input { border: 1px solid var(--line-strong); border-radius: 12px; background: #fff; }
+:root[data-theme="sun"] .search input:focus { border-color: var(--primary); }
+:root[data-theme="sun"] .home-search input { box-shadow: none; }
+:root[data-theme="sun"] .filters select { border: 1px solid var(--line-strong); border-radius: 10px; background-color: #fff; }
+:root[data-theme="sun"] .filters select.set { border-color: var(--primary); background-color: var(--primary-2); color: #9a6a00; }
+:root[data-theme="sun"] .chip { border: 1px solid var(--line-strong); }
+:root[data-theme="sun"] .chip.on { background: var(--yel); border-color: var(--yel); color: var(--dark); }
+/* 오늘 화면 머리: 노란 카드 */
+:root[data-theme="sun"] .today-hero { background: linear-gradient(180deg, #fcd23c 0%, #f6b81a 100%); color: var(--dark); border: 0; }
+:root[data-theme="sun"] .th-stats button { background: rgba(255,255,255,.55); color: var(--dark); }
+:root[data-theme="sun"] .th-stats button:nth-child(3) b { color: var(--red); }
+:root[data-theme="sun"] .th-stats span { opacity: 1; color: #5a4300; }
+/* 교인 숫자 칸 */
+:root[data-theme="sun"] .mh-stats button { background: var(--yel); color: var(--dark); border-radius: 12px; }
+:root[data-theme="sun"] .mh-stats button:nth-child(2) { background: #f3b31a; }
+:root[data-theme="sun"] .mh-stats button.new { background: var(--accent); color: #fff; }
+:root[data-theme="sun"] .mh-stats button.absent { background: var(--red); color: #fff; }
+:root[data-theme="sun"] .mh-stats span { color: inherit; opacity: .9; }
+/* 교인 탭 단추: 위 노랑, 아래 흰 테두리 */
+:root[data-theme="sun"] .list-head .btn { background: var(--yel) !important; color: var(--dark) !important; border: 0 !important; border-radius: 10px; }
+:root[data-theme="sun"] .members-hint .btn-row > .btn { background: #fff !important; color: var(--dark) !important; border: 1px solid var(--line-strong) !important; border-radius: 10px; }
+/* 달력 */
+:root[data-theme="sun"] .cal-day.sel { background: var(--yel); border-radius: 10px; }
+:root[data-theme="sun"] .cal-day.sel .n { background: none; color: var(--dark) !important; }
+:root[data-theme="sun"] .cal-day.sel .dot { background: var(--dark); }
+:root[data-theme="sun"] .cal-day.today .n { background: var(--primary-2); color: #9a6a00; }
+:root[data-theme="sun"] .cal-dow.sat, :root[data-theme="sun"] .cal-day.sat .n { color: #2f6ad0; }
+/* 이름 동그라미·꼬리표 */
+:root[data-theme="sun"] .avatar { background: #fff3c4; color: #8a5e00; }
+:root[data-theme="sun"] .avatar.f { background: #fde3dc; color: #c23a20; }
+:root[data-theme="sun"] .badge { background: var(--primary-2); color: #8a5e00; }
+:root[data-theme="sun"] .badge.gray { background: #6d6d6d; color: #fff; }
+:root[data-theme="sun"] .vcard .vtime { color: var(--dark); }
+:root[data-theme="sun"] .ch-card .vtime { color: var(--red); }
+:root[data-theme="sun"] .ch-badge { background: var(--red); color: #fff; }
+:root[data-theme="sun"] .sheet-head { background: #fff; }
+:root[data-theme="sun"] .theme-btn.on, :root[data-theme="sun"] .style-btn.on { border-color: var(--yel); background: var(--primary-2); }
+/* 산뜻·하늘과 같은 정리: 아래 여백, 날짜 한 줄 */
+:root[data-theme="sun"] .app { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); }
+:root[data-theme="sun"] main > :last-child { margin-bottom: 0; }
+:root[data-theme="sun"] #homeBody > div[style*="height:8px"] { display: none; }
+:root[data-theme="sun"] .sec-toggle { margin-bottom: 0; }
+:root[data-theme="sun"] .sec-toggle + .bday-list { margin-top: 6px; }
+:root[data-theme="sun"] .today-hero { padding: 18px 18px 16px; }
+:root[data-theme="sun"] .th-date { display: inline; font-size: 2.5rem; }
+:root[data-theme="sun"] .th-dow { display: inline; margin: 0 0 0 10px; font-size: 1.05rem; vertical-align: .35em; }
+:root[data-theme="sun"] .th-stats { margin-top: 14px; }
+@media (max-width: 480px) { :root[data-theme="sun"] .th-date { font-size: 2.2rem; } }
