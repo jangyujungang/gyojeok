@@ -987,3 +987,7 @@ main > :last-child { margin-bottom: 0; }
 .filters select { border-radius: 10px; }
 .mh-stats button, .th-stats button { border-radius: 12px; }
 .cal-day.sel { border-radius: 10px; }
+
+/* 메모 적기 칸 오른쪽에 보이던 회색 스크롤 막대 없애기 (모든 테마) */
+.memo-input textarea { box-sizing: border-box; scrollbar-width: none; -ms-overflow-style: none; }
+.memo-input textarea::-webkit-scrollbar { display: none; width: 0; height: 0; }
