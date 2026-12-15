@@ -992,5 +992,5 @@ main > :last-child { margin-bottom: 0; }
 .memo-input textarea { box-sizing: border-box; scrollbar-width: none; -ms-overflow-style: none; }
 .memo-input textarea::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
-/* 심방 탭: 그날 심방이 없어도 동선 보기를 심방 잡기와 같은 진한 색으로 (누르는 것만 막힘) */
-.btn[data-route][disabled] { opacity: 1; }
+/* 심방 탭: 교인카드는 늘 심방 잡기와 같은 진한 색, 동선 보기는 심방 없는 날 연한 색 (누르는 것만 막힘) */
+.btn[data-daycards][disabled], .btn[data-route][disabled] { opacity: 1; }
