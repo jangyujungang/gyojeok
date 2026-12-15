@@ -1262,6 +1262,9 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     .pr .pt tr.gh td{background:#dfe3ee;font-weight:700} .pr .pt tr.st td{background:#f3f3f3;font-weight:700} .pr .pt tr.tt td{background:#8b9dc3;font-weight:800}
     .pr .pt tr{page-break-inside:avoid;break-inside:avoid} .pr .pt .lv1{padding-left:18px} .pr .pt .lv2{padding-left:32px} .pr .pt .lv3{padding-left:46px}
     .pr .pbk{page-break-before:always;break-before:page} .pr .none{color:#666;margin:4px 0 8px}
+    .pr table.wk-in{table-layout:fixed} .pr .wk-in td{overflow:hidden;white-space:nowrap;text-overflow:ellipsis} .pr .wk-in tr.gh td,.pr .wk-in tr.st td,.pr .wk-in tr.tt td{white-space:normal} .pr .wsp{height:10px} .pr .wk-in col.cn{width:22%} .pr .wk-in col.ca{width:11.33%} .pr .wk-in td.wn{border-right:0} .pr .wk-in td.n{border-left:0}
+    .pr .wk-in tbody tr:not(.gh):not(.st) td{border-top:1px solid #ddd;border-bottom:1px solid #ddd} .pr .wk-in tr.st td,.pr .wk-in tr.tt td{text-align:right}
+    .pr .on{font-size:12px} .pr .spl{font-weight:400;margin-left:6px} .pr h4 small{font-weight:400;margin-left:8px}
   </style>`;
   const prWrap = (html, landscape) => `${PR_CSS}${landscape ? '<style>@page{size:A4 landscape;margin:10mm}</style>' : ''}<div class="pr">${html}</div>`;
   const nTd = v => `<td class="n">${v === '' || v == null ? '' : won(v)}</td>`;
@@ -1497,7 +1500,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       const before = all.filter(e => e.date < start), wk = all.filter(e => e.date >= start && e.date <= end);
       const open = (Number(yr.carryIn) || 0) + sum(before, 'in') - sum(before, 'out');
       const inS = sum(wk, 'in'), outS = sum(wk, 'out');
-      return { id: bk.id, name: bk.name, yr, wk, open, inS, outS, close: open + inS - outS };
+      return { id: bk.id, name: bk.name, yr, wk, open, inS, outS, close: open + inS - outS, outYtd: sum(all.filter(e => e.date >= fa && e.date <= end), 'out') };
     }));
     return { start, end, fy, books: out };
   }
@@ -1508,30 +1511,37 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     const summary = `<h3>회계별 요약</h3><table class="pt"><thead><tr><th>회계</th><th>지난주까지 잔액</th><th>이번 주 수입</th><th>이번 주 지출</th><th>잔액</th></tr></thead><tbody>
       ${W.books.map(b => `<tr><td>${esc(b.name)}</td>${nTd(b.open)}${nTd(b.inS)}${nTd(b.outS)}${nTd(b.close)}</tr>`).join('')}</tbody>
       <tfoot><tr class="tt"><td class="c">합 계</td>${nTd(T.open)}${nTd(T.inS)}${nTd(T.outS)}${nTd(T.close)}</tr></tfoot></table>`;
+    // 간단 모양: 수입은 항목마다 '헌금자 (배우자) ✔ 금액'을 세 줄로 나란히 → 항목 합계(온라인·오프라인 따로)
+    //           지출은 날짜 · 분류항목 · 금액 · 적요 → 항목 합계 → 소계 · 누계
     const bookSec = b => {
       const ordOf = k => { const o = itemsOf(b.yr, k).map(it => it.code); return c => { const i = o.indexOf(c); return i < 0 ? 9999 : i; }; };
-      const part = (k) => {
-        const o = ordOf(k);
-        const l = b.wk.filter(e => (e.kind || 'in') === k).sort((x, y) => o(x.code) - o(y.code) || x.date.localeCompare(y.date) || whoOf(x).name.localeCompare(whoOf(y).name, 'ko'));
-        const label = k === 'in' ? '수입' : '지출';
-        if (!l.length) return `<h4>${label}</h4><p class="none">이번 주 ${label} 기록이 없습니다.</p>`;
-        const groups = []; l.forEach(e => { let g = groups[groups.length - 1]; if (!g || g.code !== e.code) { g = { code: e.code, l: [] }; groups.push(g); } g.l.push(e); });
-        const cols = k === 'in' ? ['No.', '날짜', 'ID', '이름'].concat(spouse ? ['배우자'] : [], memo ? ['비고'] : [], ['금액']) : ['No.', '날짜', '지급처', '비고', '금액'];
-        const span = cols.length - 1;
-        let tot = 0;
-        const body = groups.map(g => {
-          const gs = g.l.reduce((t, e) => t + (Number(e.amount) || 0), 0); tot += gs;
-          const nm = fullPath(b.yr, g.code) || (g.l[0].itemName || g.code);
-          return `<tr class="gh"><td colspan="${span}">${esc(g.code)} ${esc(nm)}</td><td class="n">${g.l.length}건</td></tr>` +
-            g.l.map((e, i) => { const w = whoOf(e);
-              return k === 'in' ? `<tr><td class="c">${i + 1}</td><td class="c">${compact(e.date).slice(4)}</td><td class="c">${esc(w.id)}</td><td>${esc(w.name)}</td>${spouse ? `<td>${esc(spouseName(e))}</td>` : ''}${memo ? `<td>${esc(e.memo || '')}</td>` : ''}${nTd(e.amount)}</tr>`
-                : `<tr><td class="c">${i + 1}</td><td class="c">${compact(e.date).slice(4)}</td><td>${esc(e.payee || '')}</td><td>${esc(e.memo || '')}</td>${nTd(e.amount)}</tr>`; }).join('') +
-            `<tr class="st"><td colspan="${span}" class="c">${esc(nm.split(' ').pop())} 소계</td>${nTd(gs)}</tr>`;
+      const isOn = e => e.channel === '온라인';
+      const sumOf = l => l.reduce((t, e) => t + (Number(e.amount) || 0), 0);
+      const split = l => { const on = sumOf(l.filter(isOn)); return `온라인 ${won(on)} · 오프라인 ${won(sumOf(l) - on)}`; };
+      const groupsOf = (k, cmp) => { const o = ordOf(k); const l = b.wk.filter(e => (e.kind || 'in') === k).sort((x, y) => o(x.code) - o(y.code) || cmp(x, y));
+        const g = []; l.forEach(e => { let x = g[g.length - 1]; if (!x || x.code !== e.code) { x = { code: e.code, l: [] }; g.push(x); } x.l.push(e); }); return { l, g }; };
+      const nm = c => fullPath(b.yr, c) || c;
+      const inc = (() => {
+        const { l, g } = groupsOf('in', (x, y) => whoOf(x).name.localeCompare(whoOf(y).name, 'ko') || (Number(y.amount) || 0) - (Number(x.amount) || 0));
+        if (!l.length) return '<h4>수입</h4><p class="none">이번 주 수입 기록이 없습니다.</p>';
+        const cell = e => { const sp = spouse ? spouseName(e) : ''; return `<td class="wn">${esc(whoOf(e).name)}${sp ? ` (${esc(sp)})` : ''}${isOn(e) ? ' <b class="on">✔</b>' : ''}</td>${nTd(e.amount)}`; };
+        const body = g.map(x => {
+          const rows = []; for (let i = 0; i < x.l.length; i += 3) rows.push(x.l.slice(i, i + 3));
+          return `<tr class="gh"><td colspan="6">${esc(nm(x.code))}</td></tr>` + rows.map(r => `<tr>${r.map(cell).join('')}${'<td class="wn"></td><td class="n"></td>'.repeat(3 - r.length)}</tr>`).join('') +
+            `<tr class="st"><td colspan="6" class="n">${esc(nm(x.code))} 합계 : ${won(sumOf(x.l))} <span class="spl">(${split(x.l)})</span></td></tr>`;
         }).join('');
-        return `<h4>${label} (${l.length}건)</h4><table class="pt"><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${body}</tbody>
-          <tfoot><tr class="tt"><td colspan="${span}" class="c">${label} 합계</td>${nTd(tot)}</tr></tfoot></table>`;
-      };
-      return `<div class="pbk"></div><h3>${esc(b.name)} <small style="font-weight:400">— 지난주까지 ${won(b.open)} · 수입 ${won(b.inS)} · 지출 ${won(b.outS)} · 잔액 ${won(b.close)}</small></h3>${part('in')}${part('out')}`;
+        return `<h4>수입 <small>✔ = 온라인 입금</small></h4><table class="pt wk-in"><colgroup>${'<col class="cn"><col class="ca">'.repeat(3)}</colgroup><tbody>${body}</tbody>
+          <tfoot><tr class="tt"><td colspan="6" class="n">수입 총합계 : ${won(sumOf(l))} <span class="spl">(${split(l)})</span></td></tr></tfoot></table>`;
+      })();
+      const out = (() => {
+        const { l, g } = groupsOf('out', (x, y) => x.date.localeCompare(y.date));
+        if (!l.length) return '<h4>지출</h4><p class="none">이번 주 지출 기록이 없습니다.</p>';
+        const body = g.map(x => x.l.map(e => `<tr><td class="c">${compact(e.date)}</td><td>${esc(nm(x.code))}</td>${nTd(e.amount)}<td>${esc([e.payee, e.memo].filter(Boolean).join(' · '))}</td></tr>`).join('') +
+          `<tr class="st"><td></td><td>${esc(nm(x.code))} 합계</td>${nTd(sumOf(x.l))}<td></td></tr>`).join('');
+        return `<h4>지출</h4><table class="pt"><thead><tr><th>날짜</th><th>분류항목</th><th>금액</th><th>적요</th></tr></thead><tbody>${body}</tbody>
+          <tfoot><tr class="tt"><td></td><td>소 계</td>${nTd(sumOf(l))}<td></td></tr><tr class="tt"><td></td><td>누 계 <small>(회계연도 처음부터)</small></td>${nTd(b.outYtd)}<td></td></tr></tfoot></table>`;
+      })();
+      return `<div class="wsp"></div><h3>${esc(b.name)} <small style="font-weight:400">— 지난주까지 ${won(b.open)} · 수입 ${won(b.inS)} · 지출 ${won(b.outS)} · 잔액 ${won(b.close)}</small></h3>${inc}${out}`;
     };
     return head + (sign ? signBox() : '') + summary + W.books.filter(b => b.wk.length).map(bookSec).join('') +
       (W.books.some(b => !b.wk.length) ? `<p class="none">이번 주 기록이 없는 회계: ${W.books.filter(b => !b.wk.length).map(b => esc(b.name)).join(', ')}</p>` : '');
@@ -1540,13 +1550,12 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     if (!st.wkb) { const d = toDate(today()); d.setDate(d.getDate() - d.getDay()); st.wkb = { start: ymd(d), W: null, sign: ls.get('gj_fin_wbsign', true), spouse: ls.get('gj_fin_wbsp', true), memo: ls.get('gj_fin_wbmemo', true) }; }
     const s = st.wkb;
     m.innerHTML = `${title('주간 재정장부 (모든 회계 인쇄)')}
-      <div class="fin-note">한 주(주일~토요일)의 <b>모든 회계</b>(일반·건축·장학·선교 …) 헌금자·금액과 지출을 항목별로 모아 한 번에 인쇄합니다. 그 주 입력을 모두 마친 뒤 기록용으로 뽑아 두세요.</div>
+      <div class="fin-note">한 주(주일~토요일)의 <b>모든 회계</b>(일반·건축·장학·선교 …)를 한 번에 인쇄합니다. 수입은 항목마다 ‘헌금자(배우자) 금액’을 세 칸씩 나란히, 항목 합계 옆에 온라인·오프라인 합계를 따로 적습니다. <b>✔</b> 표시는 온라인 입금입니다. 지출은 날짜·항목·금액·적요와 항목 합계, 소계·누계입니다. 그 주 입력을 모두 마친 뒤 기록용으로 뽑아 두세요.</div>
       <table class="fin-form"><tr><th>주일 날짜</th><td><button class="fb fb-gray" data-mv="-7">◀ 지난 주</button>
           <input class="fi fi-date" data-start value="${compact(s.start)}"> <button class="fb fb-gray" data-mv="7">다음 주 ▶</button> <button class="fb fb-blue" data-this>이번 주</button>
           <span class="fin-hint" data-range></span></td></tr>
         <tr><th>넣을 것</th><td><label class="fin-chk"><input type="checkbox" data-o="sign" ${s.sign ? 'checked' : ''}>결재란</label>
-          <label class="fin-chk"><input type="checkbox" data-o="spouse" ${s.spouse ? 'checked' : ''}>배우자</label>
-          <label class="fin-chk"><input type="checkbox" data-o="memo" ${s.memo ? 'checked' : ''}>헌금 비고</label></td></tr></table>
+          <label class="fin-chk"><input type="checkbox" data-o="spouse" ${s.spouse ? 'checked' : ''}>배우자</label></td></tr></table>
       <div class="fin-actions"><button class="fb fb-red" data-go2>만들기</button> <button class="fb fb-gray" data-print>인쇄</button> <button class="fb fb-green" data-xls>엑셀 저장</button></div>
       <div class="fin-report fin-wkb" data-out><div class="fin-panel">주일 날짜를 고르고 [만들기]를 누르세요.</div></div>${footer()}`;
     const el = x => $(x, m);
@@ -3350,7 +3359,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         <ul><li><b>기간단위검색(결산)</b>: 회계년도와 기간을 고르고 [검색]. 예전 결산서와 같은 모양·같은 계산(이전결산누계·기간결산·결산누계·예산 대비 %·차액·전기이월·차기이월)으로 나옵니다.
             <b>[기간선택]</b>을 누르면 기간선택 창이 열립니다. 왼쪽 연도 목록에서 해를 고르고 <b>1/4분기·상반기·전체·1월~12월</b>을 누르거나, <b>오늘·이번주·당월</b>을 누릅니다. 양옆 <b>&lt; &gt;</b>는 하루·한 주·한 달씩 앞뒤로 옮깁니다. 이번주는 일요일 시작/월요일 시작을 고를 수 있습니다. 누르면 바로 검색되고, <b>☐ 계속검색</b>에 체크하면 창이 열린 채로 남아 이것저것 바꿔 볼 수 있습니다.</li>
           <li><b>결산 [인쇄]</b>: 누르면 인쇄할 모양을 고르는 창이 나옵니다. 정식 인쇄(이전결산누계 포함/빼고, 수입만, 지출만), 상황 보고서(맨 위 항목만 / 두 단계까지, 수입·지출을 한 장에), 상세 인쇄(결산서 + 기록 한 줄씩), 헌금항목별 교인목록(배우자·비고 포함 고르기), 수입내역서, 지출내역서, 월간보고서 중에서 고르고 <b>[실행]</b>을 누릅니다. <b>☐ 결재라인 숨기기</b>에 체크하면 결재란 없이 인쇄합니다. 마지막에 고른 것을 기억합니다.</li>
-          <li><b>주간 재정장부(전체 인쇄)</b>: 한 주(주일~토요일)의 <b>모든 회계</b>(일반·건축·장학·선교 …)를 한 번에 인쇄합니다. 회계별 요약(지난주까지 잔액·이번 주 수입·지출·잔액) 다음에, 회계마다 수입은 항목별로 헌금자·금액·소계, 지출은 항목별로 지급처·금액·소계가 나옵니다. 그 주 입력을 모두 마친 뒤 주일 날짜를 넣고 [만들기] → [인쇄]. 아무 날짜를 넣어도 그 주 주일로 맞춰지고, ◀ 지난 주 / 다음 주 ▶로 옮길 수 있습니다. 결재란·배우자·헌금 비고는 넣을지 고를 수 있습니다.</li>
+          <li><b>주간 재정장부(전체 인쇄)</b>: 한 주(주일~토요일)의 <b>모든 회계</b>(일반·건축·장학·선교 …)를 한 번에 인쇄합니다. 회계별 요약(지난주까지 잔액·이번 주 수입·지출·잔액) 다음에, 회계마다 수입은 항목별로 ‘헌금자 (배우자) 금액’을 세 칸씩 나란히 적고 항목 합계 옆에 <b>온라인·오프라인 합계</b>를 따로 적습니다(온라인 입금은 이름 옆 <b>✔</b>). 지출은 날짜·분류항목·금액·적요, 항목 합계, 소계·누계가 나옵니다. 회계마다 새 쪽으로 넘기지 않고 이어서 인쇄해 종이를 아낍니다. 그 주 입력을 모두 마친 뒤 주일 날짜를 넣고 [만들기] → [인쇄]. 아무 날짜를 넣어도 그 주 주일로 맞춰지고, ◀ 지난 주 / 다음 주 ▶로 옮길 수 있습니다. 결재란·배우자는 넣을지 고를 수 있습니다.</li>
           <li><b>분개장검색</b>: 날짜 순서로 수입·지출을 한 줄씩 봅니다.</li>
           <li><b>현금출납장</b>: 날짜별 들어온 돈, 나간 돈, 남은 돈(잔액)을 봅니다.</li>
           <li><b>결산 내역 보기</b>: 기간단위검색(결산)에서 이전결산누계·기간결산·결산누계 금액을 누르면 그 금액을 이루는 기록이 날짜 순으로 나옵니다. 빠진 달, 두 번 들어간 기록을 바로 찾을 수 있고, 같은 날·같은 금액·같은 내용이 두 번 있으면 빨갛게 표시합니다.</li>
