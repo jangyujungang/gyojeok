@@ -846,7 +846,7 @@
     $('#summary').textContent = `${rows.length}명 · ${hhCount}세대`;
     const f = S.filter;
     const searching = f.q.trim() || f.district || f.group || f.office || f.status !== 'active' || S.showAll;
-    $('#summary').style.visibility = S.members.length && !searching ? 'hidden' : '';
+    $('#summary').style.display = S.members.length && !searching ? 'none' : '';
     const pc = $('#printCards'); if (pc) pc.hidden = !searching || !rows.length;
     if (S.members.length && !searching) {
       const act = S.members.filter(m => !INACTIVE.includes(m.status));
