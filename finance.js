@@ -2765,44 +2765,72 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         <tr><th>단체명</th><td><input class="fi" data-org value="${esc(set.name || O.churchName)}"></td><th>고유번호</th><td><input class="fi" data-orgno value="${esc(set.no || '')}" placeholder="000-00-00000"></td></tr>
         <tr><th>소재지</th><td colspan="3"><input class="fi" data-orgaddr value="${esc(set.addr || O.churchAddress || '')}" style="width:100%"></td></tr>
         <tr><th>대표자</th><td><input class="fi" data-orgrep value="${esc(set.rep || '')}"></td><th>발급일</th><td><input class="fi fi-date" data-day value="${compact(today())}"></td></tr>
+        <tr><th>유형 · 코드</th><td><input class="fi" data-ctype value="${esc(ls.get('gj_fin_ctype', '교회헌금'))}" style="width:110px"> <input class="fi" data-ccode value="${esc(ls.get('gj_fin_ccode', '41'))}" style="width:50px"></td>
+          <th>적요</th><td><input class="fi" data-cmemo value="${esc(f.memo || ls.get('gj_fin_cmemo', '십일조와 기타헌금'))}" style="width:180px"></td></tr>
+        <tr><th>인쇄 위치</th><td colspan="3">아래로 <input class="fi" data-offy type="number" step="0.5" value="${Number(ls.get('gj_fin_offy', 0)) || 0}" style="width:70px"> mm · 오른쪽으로 <input class="fi" data-offx type="number" step="0.5" value="${Number(ls.get('gj_fin_offx', 0)) || 0}" style="width:70px"> mm
+          <span class="fin-hint">교회 양식지(로고 인쇄된 종이)에 찍었을 때 칸이 어긋나면 조금씩 고치세요. (위로·왼쪽은 −) 고친 값은 이 기기에 기억됩니다.</span></td></tr>
       </table>
       <div class="fin-hint">단체 정보는 [결재란설정] 화면의 ‘기부금 영수증 단체 정보’에 한 번 넣어 두면 자동으로 채워집니다.</div>
       <div class="fin-actions"><button class="fb fb-gray fb-big" data-preview>미리보기 (발급 안 함)</button> <button class="fb fb-dark fb-big" data-go3>발급하고 인쇄</button> <button class="fb fb-gray" data-close>닫기</button></div>
-      <div class="fin-hint">[미리보기]는 실제 영수증과 같은 모양으로 보여 주되 ‘미리보기’ 표시가 찍히고, 발급번호·발급 대장에 아무것도 남기지 않습니다.</div></div>`;
+      <div class="fin-hint">[미리보기]는 실제 영수증과 같은 모양으로 보여 주되 ‘미리보기’ 표시가 찍히고, 발급번호·발급 대장에 아무것도 남기지 않습니다.</div>
+      <div class="fin-hint"><b>교회 양식지에 인쇄할 때</b>: 인쇄 창에서 용지 <b>A4</b>, 배율 <b>100%(기본값)</b>, <b>머리글/바닥글 끄기</b>로 인쇄하세요. 영수증은 양식지의 로고(위)와 주소(아래) 사이 자리에 맞춰 찍힙니다.</div></div>`;
     (document.querySelector(".fin") || document.body).appendChild(box);
     const close = () => box.remove();
     $('[data-close]', box).addEventListener('click', close);
     const v = k => $(`[data-${k}]`, box).value.trim();
     // 증명서 모양 (발급과 미리보기가 똑같이 씀). preview 면 번호 자리에 ‘미리보기’ 표시
+    // 교회 기부금 영수증 서식(소득세법 시행규칙 별지 제45호의2) 그대로, 종이 위 자리를 mm 로 고정 → 로고가 인쇄된 교회 양식지 위에 그대로 찍힘
     const certHtml = (no, preview) => {
       const rrn = v('rrn'), day = parseDay(v('day')) || today();
+      const ctype = v('ctype'), ccode = v('ccode'), cmemo = v('cmemo');
+      ls.set('gj_fin_ctype', ctype); ls.set('gj_fin_ccode', ccode); if (!f.memo) ls.set('gj_fin_cmemo', cmemo);
+      const offy = Number(v('offy')) || 0, offx = Number(v('offx')) || 0;
+      ls.set('gj_fin_offy', offy); ls.set('gj_fin_offx', offx);
+      const ym = d => `${d.slice(0, 4)}.${Number(d.slice(5, 7))}`;
       const rowsOut = [];
       if (f.print === 'monthly') {
         const byM = new Map(); list.forEach(e => { const k = e.date.slice(0, 7); byM.set(k, (byM.get(k) || 0) + (Number(e.amount) || 0)); });
-        [...byM.keys()].sort().forEach(k => rowsOut.push([k.replace('-', '.'), byM.get(k)]));
-      } else rowsOut.push([`${compact(f.from).slice(0, 4)}.${compact(f.from).slice(4, 6)} ~ ${compact(f.to).slice(0, 4)}.${compact(f.to).slice(4, 6)}`, total]);
-      const D = day.split('-');
-      return `<div class="cert${preview ? ' preview' : ''}">${preview ? '<div class="c-wm">미리보기</div>' : ''}
-        <div class="c-no">발급번호 ${preview ? '<b>미리보기 — 발급 전 (영수증으로 쓸 수 없음)</b>' : esc(no)}</div>
-        <h1>기 부 금 영 수 증</h1>
-        <table class="c-t"><tr><th colspan="4" class="c-h">① 기부자</th></tr>
-          <tr><th>성명(법인명)</th><td>${esc(v('n'))}</td><th>주민등록번호<br>(사업자등록번호)</th><td>${esc(rrn)}</td></tr>
-          <tr><th>주소(소재지)</th><td colspan="3">${esc(v('addr'))}</td></tr></table>
-        <table class="c-t"><tr><th colspan="4" class="c-h">② 기부금 단체</th></tr>
-          <tr><th>단 체 명</th><td>${esc(v('org'))}</td><th>사업자등록번호<br>(고유번호)</th><td>${esc(v('orgno'))}</td></tr>
-          <tr><th>소 재 지</th><td>${esc(v('orgaddr'))}</td><th>기부금공제대상<br>기부금단체 근거법령</th><td>${esc(set.law || '')}</td></tr></table>
-        <table class="c-t"><tr><th colspan="7" class="c-h">③ 기부내용</th></tr>
-          <tr><th>코드</th><th>구분</th><th>연월일</th><th colspan="3">내 용</th><th>금 액</th></tr>
-          <tr><th></th><th></th><th></th><th>품명</th><th>수량</th><th>단가</th><th></th></tr>
-          ${rowsOut.map(([d, a]) => `<tr><td>41</td><td>헌금</td><td>${esc(d)}</td><td>금전</td><td></td><td></td><td class="r">${won(a)}</td></tr>`).join('')}
-          <tr><th colspan="6">합 계</th><td class="r"><b>${won(total)}</b></td></tr>
-          ${f.memo ? `<tr><th>비고</th><td colspan="6">${esc(f.memo)}</td></tr>` : ''}</table>
-        <p class="c-p">「소득세법」 제34조, 「조세특례제한법」 제76조ㆍ제88조의4 및 「법인세법」 제24조에 따른 기부금을 위와 같이 기부하였음을 증명하여 주시기 바랍니다.</p>
-        <p class="c-d">${D[0]}년 ${Number(D[1])}월 ${Number(D[2])}일</p>
-        <p class="c-s">신청인 &nbsp;&nbsp;&nbsp;&nbsp; ${esc(v('n'))} &nbsp;&nbsp;&nbsp;&nbsp; (서명 또는 인)</p>
-        <p class="c-p">위와 같이 기부금을 기부받았음을 증명합니다.</p>
-        <p class="c-d">${D[0]}년 ${Number(D[1])}월 ${Number(D[2])}일</p>
-        <p class="c-s">기부금 수령인 &nbsp;&nbsp; ${esc(v('org'))} &nbsp; 대표 ${esc(v('orgrep'))} &nbsp;&nbsp;&nbsp;&nbsp; (서명 또는 인)</p>
+        [...byM.keys()].sort().forEach(k => rowsOut.push([`${k.slice(0, 4)}.${Number(k.slice(5, 7))}`, byM.get(k)]));
+      } else rowsOut.push([`${ym(f.from)}. ~ ${ym(f.to)}`, total]);
+      const nRows = Math.max(5, rowsOut.length), extra = (nRows - 5) * 5.9;   // 줄이 5칸보다 많으면(월별) 아래 서명 칸을 그만큼 줄임
+      const hA = Math.max(24, 41 - extra * 0.55), hB = Math.max(20, 36.5 - extra * 0.45);
+      const D = day.split('-'), dd = `${D[0]}년 &nbsp;&nbsp;&nbsp;&nbsp; ${Number(D[1])}월 &nbsp;&nbsp;&nbsp; ${Number(D[2])}일`;
+      const sp = t => esc(String(t || '').split('').join(' '));            // 맹 주 완 처럼 한 글자씩 띄움
+      const nm = v('n');
+      const body = [...rowsOut, ...Array(nRows - rowsOut.length).fill(null)].map(r => r
+        ? `<tr class="r6"><td>${esc(ctype)}</td><td>${esc(ccode)}</td><td>${esc(r[0])}</td><td>${esc(cmemo)}</td><td class="amt">${won(r[1])}원</td></tr>`
+        : '<tr class="r6"><td></td><td></td><td></td><td></td><td></td></tr>').join('');
+      return `<div class="cert${preview ? ' preview' : ''}" style="--oy:${offy}mm;--ox:${offx}mm">${preview ? '<div class="c-wm">미리보기</div>' : ''}
+        <div class="c-top"><table class="c-no"><tr><th>일련번호</th><td>${preview ? '<b class="pv">미리보기</b>' : esc(no)}</td></tr></table><h1>기 부 금 영 수 증</h1></div>
+        ${preview ? '<div class="c-pvnote">미리보기 — 발급 전 (영수증으로 쓸 수 없음)</div>' : ''}
+        <table class="c-t">
+          <colgroup><col style="width:28mm"><col style="width:44.3mm"><col style="width:11.8mm"><col style="width:20.1mm"><col style="width:20mm"><col style="width:48.3mm"></colgroup>
+          <tr class="sec" style="height:8mm"><td colspan="6">1. 기 부 자</td></tr>
+          <tr style="height:7.3mm"><td class="lb">성 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 명</td><td class="big">${sp(nm)}</td><td colspan="2" class="c">주민등록번호</td><td colspan="2" class="rrn">${sp(rrn)}</td></tr>
+          <tr style="height:7.3mm"><td class="lb">주 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 소</td><td colspan="5" class="c">${esc(v('addr'))}</td></tr>
+          <tr class="sec" style="height:7.8mm"><td colspan="6">2. 기부금 단체</td></tr>
+          <tr style="height:8.9mm"><td class="lb">단 &nbsp;&nbsp; 체 &nbsp;&nbsp; 명</td><td colspan="2" class="c sm">${esc(v('org'))}</td><td colspan="2" class="c two">주민등록번호<br>(사업자등록번호)</td><td class="c">${esc(v('orgno'))}</td></tr>
+          <tr style="height:9.1mm"><td class="lb">소 &nbsp;&nbsp; 재 &nbsp;&nbsp; 지</td><td colspan="5" class="c">${esc(v('orgaddr'))}</td></tr>
+          <tr class="sec" style="height:9.1mm"><td colspan="6">3. 기부금 모집처(언론기관 등)</td></tr>
+          <tr style="height:8.9mm"><td class="lb">단 &nbsp;&nbsp; 체 &nbsp;&nbsp; 명</td><td colspan="2"></td><td colspan="2" class="c two">주민등록번호<br>(사업자등록번호)</td><td></td></tr>
+          <tr style="height:9.1mm"><td class="lb">소 &nbsp;&nbsp; 재 &nbsp;&nbsp; 지</td><td colspan="5"></td></tr>
+          <tr class="sec" style="height:8.7mm"><td colspan="6">4. 기부내용</td></tr>
+          <tr><td colspan="6" class="inner"><table class="c-in"><colgroup><col style="width:32.2mm"><col style="width:21.9mm"><col style="width:43.4mm"><col style="width:43.2mm"><col style="width:31.8mm"></colgroup>
+            <tr class="hd"><td>유 &nbsp; 형</td><td>코 &nbsp; 드</td><td>기 &nbsp;&nbsp; 간</td><td>적 &nbsp;&nbsp; 요</td><td>금 &nbsp;&nbsp; 액</td></tr>
+            ${body}
+            <tr class="sum"><td>합 &nbsp; 계</td><td></td><td></td><td></td><td class="amt">${won(total)}원</td></tr></table></td></tr>
+          <tr style="height:${hA}mm"><td colspan="6" class="txt"><div class="box" style="height:${hA - 0.4}mm">
+            <p class="ln" style="top:3.2mm"><b>소득세법</b> 제 34조, <b>조세특례제한법</b> 제58조·제76조·제88조의 4 및 <b>법인세법</b> 제24조에 따른</p>
+            <p class="ln" style="top:9.6mm">기부금을 위와 같이 기부하였음을 증명하여 주시기 바랍니다.</p>
+            <p class="ln dt" style="top:${hA * 0.36}mm">${dd}</p>
+            <p class="ln" style="top:${hA * 0.68}mm"><span class="k" style="left:84mm">신청인</span><b class="nm" style="left:106mm">${sp(nm)}</b><span class="k" style="left:132mm">(서명 또는 인)</span></p></div></td></tr>
+          <tr style="height:${hB}mm"><td colspan="6" class="txt"><div class="box" style="height:${hB - 0.4}mm">
+            <p class="ln" style="top:2mm">위와 같이 기부금을 기부하였음을 증명합니다.</p>
+            <p class="ln dt" style="top:${hB * 0.2}mm">${dd}</p>
+            <p class="ln" style="top:${hB * 0.6}mm"><span class="k" style="left:65mm">기부금수령인</span><span class="org" style="left:94mm"><small>한국기독교장로회</small>${esc(String(v('org')).replace(/^한국기독교장로회\s*/, '') || O.churchName)}</span><span class="k" style="left:132mm">(서명 또는 인)</span></p></div></td></tr>
+          <tr style="height:4.6mm"><td colspan="6" class="law">■소득세법 시행규칙 [별지 제 45호의2서식](개정 2023.3.20.)</td></tr>
+        </table>
+        <div class="c-paper">210mm×297mm(신문용지54g/m²(재활용품))</div>
       </div>`;
     };
     const rrnOk = () => { const r = v('rrn'); if (r && !/^\d{6}-?\d{7}$/.test(r)) { toast('주민등록번호 모양을 확인해 주세요 (13자리)'); return false; } return true; };
@@ -2811,7 +2839,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     $('[data-go3]', box).addEventListener('click', async () => {
       if (!rrnOk()) return;
       const day = parseDay(v('day')) || today();
-      // 발급번호: 회계연도-0001
+      // 발급번호(일련번호): 회계연도-001 (예전 4자리 번호도 그대로 셈)
       const { F, db } = await fs();
       busy(true);
       let no = '';
@@ -2821,7 +2849,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         let n = Math.max(0, ...rs.filter(r => String(r.no).startsWith(fy + '-')).map(r => Number(String(r.no).split('-')[1]) || 0));
         for (let t = 0; t < 5 && !no; t++) {
           n++;
-          const cand = `${fy}-${String(n).padStart(4, '0')}`;
+          const cand = `${fy}-${String(n).padStart(3, '0')}`;                // 영수증 서식처럼 2026-001
           const ref = F.doc(db, 'finance', '_settings', 'receipts', cand);
           const okk = await F.runTransaction(db, async tx => { const c = await tx.get(ref); if (c.exists()) return false;
             tx.set(ref, { no: cand, fy, name: v('n'), memberId: f.who.kind === 'm' ? f.who.id : '', donorId: f.who.kind === 'd' ? f.who.id : '', scope: f.kind, scopeLabel, from: f.from, to: f.to, books: f.allBooks ? 'all' : st.book, amount: total, issuedAt: day, by: FS.email, voided: false });
@@ -2848,22 +2876,43 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     const w = window.open('', '_blank');
     if (!w) { toast('팝업이 막혀 있습니다. 브라우저의 팝업 허용 후 다시 눌러 주세요.'); return; }
     w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>기부금 영수증</title><style>
-      body{font-family:'Malgun Gothic',sans-serif;color:#000;background:#fff;margin:0}
-      .cert{width:180mm;margin:10mm auto;font-size:12.5px}
-      .c-no{text-align:left;font-size:12px;margin-bottom:6px}
-      h1{text-align:center;font-size:24px;letter-spacing:6px;margin:6px 0 14px}
-      .c-t{width:100%;border-collapse:collapse;margin-bottom:8px}
-      .c-t th,.c-t td{border:1px solid #000;padding:6px 6px;text-align:center}
-      .c-t th{background:#f2f2f2;font-weight:600}
-      .c-t .c-h{text-align:left;background:#e4e4e4}
-      .c-t td.r{text-align:right}
-      .c-p{margin:16px 4px 6px;line-height:1.7}
-      .c-d{text-align:center;margin:8px 0}
-      .c-s{text-align:right;margin:8px 10px 18px}
-      .cert.preview{position:relative}
-      .c-wm{position:absolute;left:0;right:0;top:38%;text-align:center;font-size:110px;font-weight:800;color:rgba(200,0,0,.13);transform:rotate(-24deg);pointer-events:none;letter-spacing:12px}
-      .cert.preview .c-no b{color:#c00}
-      @page{size:A4;margin:10mm} *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      @page{size:A4;margin:0} *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
+      html,body{margin:0;padding:0;background:#fff;color:#000}
+      body{font-family:'Batang','바탕','BatangChe','Nanum Myeongjo','Noto Serif KR',serif}
+      .cert{position:relative;width:210mm;height:296mm;overflow:hidden;page-break-after:always;break-after:page}
+      .cert:last-child{page-break-after:auto;break-after:auto}
+      .c-top{position:absolute;left:calc(27mm + var(--ox,0mm));top:calc(46.5mm + var(--oy,0mm));width:166mm;height:7mm}
+      .c-no{position:absolute;left:0;top:0;border-collapse:collapse;border:1.5px solid #000;font-family:'Malgun Gothic','Dotum',sans-serif;font-size:10.5pt;font-weight:700}
+      .c-no th{padding:0.6mm 2.5mm;border-right:1px solid #000;font-weight:700;background:none} .c-no td{padding:0.6mm 3mm;min-width:22mm;font-weight:700}
+      .c-no .pv{color:#c00}
+      .c-top h1{position:absolute;left:77mm;top:-1.2mm;margin:0;font:700 15pt 'Malgun Gothic','Dotum',sans-serif;letter-spacing:1.3mm;white-space:nowrap}
+      .c-pvnote{position:absolute;left:calc(20.5mm + var(--ox,0mm));top:calc(54mm + var(--oy,0mm));color:#c00;font:700 9pt 'Malgun Gothic',sans-serif}
+      .c-t{position:absolute;left:calc(20.5mm + var(--ox,0mm));top:calc(57.8mm + var(--oy,0mm));width:172.5mm;border-collapse:collapse;border:1.6px solid #000;table-layout:fixed;font-size:11pt}
+      .c-t>tbody>tr>td,.c-t>tr>td{border:1px solid #000;padding:0 2mm;vertical-align:middle}
+      .c-t .sec td{font:700 13pt 'Malgun Gothic','Dotum',sans-serif;padding-left:2.5mm}
+      .c-t .lb{letter-spacing:0;white-space:nowrap}
+      .c-t .c{text-align:center} .c-t .sm{font-size:10pt} .c-t .two{font-size:10pt;line-height:1.05}
+      .c-t .big{text-align:center;font:700 13pt 'Malgun Gothic','Dotum',sans-serif}
+      .c-t .rrn{text-align:center;font:700 13pt 'Malgun Gothic','Dotum',sans-serif;letter-spacing:0.3mm}
+      .c-t td.inner{padding:0;border:0}
+      .c-in{width:100%;border-collapse:collapse;table-layout:fixed}
+      .c-in td{border:1px solid #000;border-top:0;height:5.9mm;padding:0 1.5mm;text-align:center;font-size:10.5pt;white-space:nowrap;overflow:hidden}
+      .c-in tr td:first-child{border-left:0} .c-in tr td:last-child{border-right:0}
+      .c-in .hd td{font:700 11pt 'Malgun Gothic','Dotum',sans-serif;border-top:1px solid #000}
+      .c-in td.amt{text-align:right}
+      .c-in .sum td{height:6.2mm;font:700 11pt 'Malgun Gothic','Dotum',sans-serif;border-bottom:0}
+      .c-t td.txt{vertical-align:top;padding:0;font-size:11pt}
+      .c-t td.txt .box{position:relative;overflow:hidden}
+      .c-t td.txt p.ln{position:absolute;left:7mm;right:0;margin:0;white-space:nowrap;line-height:5mm;height:5mm}
+      .c-t td.txt p.dt{left:91mm}
+      .c-t td.txt p.ln>.k,.c-t td.txt p.ln>.nm,.c-t td.txt p.ln>.org{position:absolute;top:0}
+      .c-t td.txt .nm{font:700 13pt 'Malgun Gothic','Dotum',sans-serif}
+      .c-t .org{display:flex;flex-direction:column;line-height:1;font:800 16pt 'Malgun Gothic','Dotum',sans-serif;letter-spacing:-0.3mm;top:-3mm !important}
+      .c-t .org small{font-size:7pt;font-weight:700;letter-spacing:1.1mm;margin-bottom:0.5mm}
+      .c-t td.law{font-size:8.5pt;padding:0 0.5mm;white-space:nowrap}
+      .c-paper{position:absolute;right:calc(17mm - var(--ox,0mm));top:calc(266.5mm + var(--oy,0mm));font-size:8.5pt}
+      .c-wm{position:absolute;left:0;right:0;top:40%;text-align:center;font:800 100px 'Malgun Gothic',sans-serif;color:rgba(200,0,0,.13);transform:rotate(-24deg);pointer-events:none;letter-spacing:12px;z-index:5}
+      @media screen{body{background:#888}.cert{margin:10px auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}}
     </style></head><body>${html}<script>setTimeout(function(){window.print();},300);<\/script></body></html>`);
     w.document.close();
   }
@@ -3393,7 +3442,8 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
               <li><b>주민등록번호</b>: 받으러 오신 분께 듣거나 전화로 여쭤 그 자리에서 넣습니다. <b>서버 어디에도 저장되지 않고</b> 창을 닫으면 지워집니다.</li>
               <li><b>단체명·고유번호·소재지·대표자</b>: [결재란설정]의 ‘기부금 영수증 단체 정보’에서 자동으로 들어갑니다.</li></ul></li>
           <li><b>[미리보기 (발급 안 함)]</b>: 실제 영수증과 똑같은 모양으로 보여 주되 ‘미리보기’ 표시가 찍힙니다. <b>발급번호도 발급 대장도 남지 않으니</b> 마음 놓고 확인하세요. 미리보기 뒤에도 입력 창이 그대로 있어 바로 발급할 수 있습니다.</li>
-          <li><b>[발급하고 인쇄]</b>: 이때 <b>발급번호(예: 2026-0001)가 정해지고</b> 발급 대장에 남은 뒤 영수증이 인쇄됩니다. 발급 대장의 번호는 지울 수 없고, 잘못 발급한 것은 ${badge('재정부장')}이 <b>폐기</b>만 할 수 있습니다(번호는 그대로 차지).</li>
+          <li><b>영수증 모양</b>: 교회에서 쓰던 기부금 영수증 서식(소득세법 시행규칙 별지 제45호의2)과 같은 칸·같은 자리로 인쇄됩니다. 로고와 주소가 미리 인쇄된 <b>교회 양식지</b>에 넣고 인쇄하면 로고(위)와 주소(아래) 사이에 맞게 찍힙니다. 인쇄 창에서 <b>A4 · 배율 100%(기본값) · 머리글/바닥글 끄기</b>로 하세요. 칸이 조금 어긋나면 입력 창의 <b>인쇄 위치</b>(아래로·오른쪽으로 mm)를 고쳐 [미리보기]로 맞춰 보세요. 고친 값은 그 기기에 기억됩니다. 유형·코드(교회헌금·41)와 적요(십일조와 기타헌금)도 입력 창에서 바꿀 수 있습니다.</li>
+          <li><b>[발급하고 인쇄]</b>: 이때 <b>일련번호(예: 2026-001)가 정해지고</b> 발급 대장에 남은 뒤 영수증이 인쇄됩니다. 발급 대장의 번호는 지울 수 없고, 잘못 발급한 것은 ${badge('재정부장')}이 <b>폐기</b>만 할 수 있습니다(번호는 그대로 차지).</li>
           <li>[인쇄](검은 단추)는 영수증이 아니라 <b>헌금 내역표</b>입니다. 금액을 맞춰 보거나 영수증 뒤에 붙여 드릴 때 씁니다. 발급번호는 생기지 않습니다.</li></ol>
         <p class="fin-gtip"><b>처음 한 번 해 둘 일</b> ${badge('재정부장')}<br>
           · [결재란설정] 맨 아래 <b>‘기부금 영수증 단체 정보’</b>에 단체명·고유번호·소재지·대표자·<b>근거법령</b>을 지금 쓰시는 영수증과 똑같이 넣고 [단체 정보 저장]을 누릅니다.<br>
