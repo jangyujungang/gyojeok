@@ -3347,7 +3347,7 @@
           <div class="logo">${icon('users')}</div>
           <h1>${esc(CFG.CHURCH_NAME || '교적·재정 관리')}</h1>
           <p class="login-sub">교적·재정 관리</p>
-          <p>담임목사님께 받은 아이디 또는 구글 계정으로 들어갑니다<br><span class="tip">교역자는 교적과 재정, 재정부는 재정만 열립니다</span></p>
+          <p>담임목사님께 받은 아이디로 들어갑니다<br>구글 계정은 주소를 알려 주시면 권한을 드립니다<br><span class="tip">교역자는 교적과 재정, 재정부는 재정만 열립니다</span></p>
           <div class="err">${esc(msg)}</div>
           <form data-idform autocomplete="on">
             <input class="input" name="lid" placeholder="아이디 (예: 김재원)" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(store.get('gj_lid') || '')}">
