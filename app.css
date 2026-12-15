@@ -950,3 +950,15 @@ input, select, textarea { max-width: 100%; }
 :root[data-theme="sun"] .th-dow { display: inline; margin: 0 0 0 10px; font-size: 1.05rem; vertical-align: .35em; }
 :root[data-theme="sun"] .th-stats { margin-top: 14px; }
 @media (max-width: 480px) { :root[data-theme="sun"] .th-date { font-size: 2.2rem; } }
+
+/* 모든 스타일(클래식 포함): 아래 탭 위 여백을 위쪽과 같게, 날짜 뒤 요일 한 줄·머리 칸 얇게 */
+.app { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); }
+main > :last-child { margin-bottom: 0; }
+#homeBody > div[style*="height:8px"] { display: none; }
+.sec-toggle { margin-bottom: 0; }
+.sec-toggle + .bday-list { margin-top: 6px; }
+.today-hero { padding: 18px 18px 16px; }
+.th-date { display: inline; font-size: 2.5rem; }
+.th-dow { display: inline; margin: 0 0 0 10px; font-size: 1.05rem; vertical-align: .35em; }
+.th-stats { margin-top: 14px; }
+@media (max-width: 480px) { .th-date { font-size: 2.2rem; } }
