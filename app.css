@@ -795,3 +795,65 @@ input, select, textarea { max-width: 100%; }
 /* 산뜻: 교인 탭 단추 색 — 위(교인카드·가족 등록)는 분홍, 아래(전체 명단·교적 정리)는 파랑 */
 :root[data-theme="pop"] .list-head .btn { background: var(--pink) !important; color: var(--navy) !important; border: 0 !important; box-shadow: 0 6px 14px rgba(255, 140, 170, .28); }
 :root[data-theme="pop"] .members-hint .btn-row > .btn { background: var(--primary) !important; color: #fff !important; border: 0 !important; box-shadow: 0 6px 14px rgba(29, 79, 184, .22); }
+
+/* ====================== 스타일 3: 하늘 (sky) — 흰 바탕, 하늘색 그라데이션, 민트 머리 ====================== */
+:root[data-theme="sky"] {
+  --primary: #4a8be0; --primary-2: #e4f1fd; --hero-a: #a8f5dd; --hero-b: #5cc6f2;
+  --grad: linear-gradient(100deg, #8fd6fb, #5a8fe0);
+  --accent: #19a98a; --accent-2: #dcf7ef; --warn: #e08a1e; --warn-2: #fff3dc;
+  --bg: #f2f3f6; --card: #ffffff; --soft: #e9eaef; --card-2: #fafbfc;
+  --ink: #121826; --ink-2: #4b5363; --ink-3: #9198a6; --line: #e7e9ee; --line-strong: #d5d9e1;
+  --radius: 24px;
+  --shadow: 0 2px 6px rgba(30, 50, 90, .04), 0 10px 28px rgba(30, 50, 90, .06);
+}
+/* 위 띠: 흰색, 위쪽 모서리 둥글게 */
+:root[data-theme="sky"] .topbar { background: #fff; color: var(--ink); border-radius: 26px 26px 0 0; box-shadow: 0 1px 0 var(--line); }
+:root[data-theme="sky"] .fin-chip { background: var(--primary-2); color: var(--primary); border-color: transparent; }
+:root[data-theme="sky"] .me-chip { background: var(--grad); color: #fff; }
+/* 아래 탭: 흰색, 고른 탭은 하늘색 */
+:root[data-theme="sky"] .nav { background: #fff; border-top: 0; border-radius: 0 0 26px 26px; box-shadow: 0 -6px 24px rgba(30, 50, 90, .07); }
+:root[data-theme="sky"] .nav button { color: #a3a9b5; }
+:root[data-theme="sky"] .nav button.on { color: var(--primary); }
+:root[data-theme="sky"] .nav button.on::after { left: 40%; right: 40%; height: 4px; top: auto; bottom: 10px; border-radius: 4px; background: var(--grad); }
+/* 카드 */
+:root[data-theme="sky"] .card { border-radius: var(--radius); }
+/* 단추: 그라데이션 알약 */
+:root[data-theme="sky"] .btn { border-radius: 99px; border-width: 0; background: var(--soft); color: var(--ink); }
+:root[data-theme="sky"] .btn.primary { background: var(--grad); color: #fff; box-shadow: 0 8px 18px rgba(74, 139, 224, .28); }
+:root[data-theme="sky"] .btn.accent { background: linear-gradient(100deg, #7be3c4, #2bb894); color: #fff; box-shadow: 0 8px 18px rgba(43, 184, 148, .25); }
+:root[data-theme="sky"] .btn.soft { background: var(--primary-2); color: var(--primary); }
+:root[data-theme="sky"] .btn.danger { background: #fdeaea; }
+:root[data-theme="sky"] .btn:not(.primary):not(.accent):not(.soft):not(.danger) { background: #fff; border: 1.5px solid var(--line-strong); }
+/* 검색·고르기: 회색 칸 */
+:root[data-theme="sky"] .search input { border: 0; background: var(--soft); border-radius: 18px; }
+:root[data-theme="sky"] .search input:focus { background: #fff; box-shadow: 0 0 0 2px var(--primary); }
+:root[data-theme="sky"] .home-search input { border: 0; box-shadow: none; }
+:root[data-theme="sky"] .filters select { border: 0; background-color: var(--soft); border-radius: 16px; padding: 0 14px; }
+:root[data-theme="sky"] .filters select.set { background-color: var(--primary-2); color: var(--primary); }
+:root[data-theme="sky"] .chip { border: 0; background: var(--soft); }
+:root[data-theme="sky"] .chip.on { background: var(--grad); color: #fff; }
+/* 오늘 화면 머리: 민트→하늘 그라데이션, 아래쪽 모래빛 */
+:root[data-theme="sky"] .today-hero { background: linear-gradient(170deg, #b4f7e2 0%, #6fd0f2 62%, #ffe2a0 100%); color: var(--ink); }
+:root[data-theme="sky"] .th-stats button { background: rgba(255,255,255,.82); color: var(--ink); box-shadow: 0 4px 12px rgba(30, 80, 130, .1); }
+:root[data-theme="sky"] .th-stats b { color: var(--primary); }
+:root[data-theme="sky"] .th-stats span { opacity: 1; color: var(--ink-2); }
+/* 교인 숫자 칸: 하늘색 타일 */
+:root[data-theme="sky"] .mh-stats button { background: var(--grad); color: #fff; border-radius: 18px; box-shadow: 0 6px 14px rgba(74, 139, 224, .22); }
+:root[data-theme="sky"] .mh-stats button.new { background: linear-gradient(140deg, #8eeacf, #2bb894); color: #fff; }
+:root[data-theme="sky"] .mh-stats button.absent { background: linear-gradient(140deg, #ffe08a, #f3a64a); color: #fff; }
+:root[data-theme="sky"] .mh-stats span { color: inherit; opacity: .95; }
+/* 교인 탭 단추: 위(교인카드·가족 등록) 하늘 그라데이션, 아래(전체 명단·교적 정리) 연하늘 */
+:root[data-theme="sky"] .list-head .btn { background: var(--grad) !important; color: #fff !important; border: 0 !important; box-shadow: 0 8px 18px rgba(74, 139, 224, .25); }
+:root[data-theme="sky"] .members-hint .btn-row > .btn { background: var(--primary-2) !important; color: var(--primary) !important; border: 0 !important; }
+/* 달력 */
+:root[data-theme="sky"] .cal-day.sel { background: var(--grad); border-radius: 16px; box-shadow: 0 6px 14px rgba(74,139,224,.28); }
+:root[data-theme="sky"] .cal-day.sel .n { background: none; color: #fff !important; }
+:root[data-theme="sky"] .cal-day.today .n { background: var(--primary-2); color: var(--primary); }
+/* 이름 동그라미·꼬리표 */
+:root[data-theme="sky"] .avatar { background: var(--grad); color: #fff; }
+:root[data-theme="sky"] .avatar.f { background: linear-gradient(140deg, #ffc3d3, #f08aa8); color: #fff; }
+:root[data-theme="sky"] .vcard .vtime { color: var(--primary); }
+:root[data-theme="sky"] .ch-card .vtime { color: #d98a17; }
+:root[data-theme="sky"] .ch-badge { background: #fff3dc; color: #c07812; }
+:root[data-theme="sky"] h2.sec { font-weight: 800; }
+:root[data-theme="sky"] .sheet-head { background: var(--card); }
