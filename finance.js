@@ -2806,7 +2806,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         <table class="c-t">
           <colgroup><col style="width:28mm"><col style="width:44.3mm"><col style="width:11.8mm"><col style="width:20.1mm"><col style="width:20mm"><col style="width:48.3mm"></colgroup>
           <tr class="sec" style="height:8mm"><td colspan="6">1. 기 부 자</td></tr>
-          <tr style="height:7.3mm"><td class="lb">성 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 명</td><td class="big">${sp(nm)}</td><td colspan="2" class="c">주민등록번호</td><td colspan="2" class="rrn">${sp(rrn)}</td></tr>
+          <tr style="height:7.3mm"><td class="lb">성 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 명</td><td class="big">${sp(nm)}</td><td colspan="2" class="c">주민등록번호</td><td colspan="2" class="rrn">${esc(rrn)}</td></tr>
           <tr style="height:7.3mm"><td class="lb">주 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 소</td><td colspan="5" class="c">${esc(v('addr'))}</td></tr>
           <tr class="sec" style="height:7.8mm"><td colspan="6">2. 기부금 단체</td></tr>
           <tr style="height:8.9mm"><td class="lb">단 &nbsp;&nbsp; 체 &nbsp;&nbsp; 명</td><td colspan="2" class="c sm">${esc(v('org'))}</td><td colspan="2" class="c two">주민등록번호<br>(사업자등록번호)</td><td class="c">${esc(v('orgno'))}</td></tr>
@@ -2833,6 +2833,13 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         <div class="c-paper">210mm×297mm(신문용지54g/m²(재활용품))</div>
       </div>`;
     };
+    // 주민번호: 숫자만 치면 앞 6자리 뒤에 '-'가 저절로 들어감 (붙여넣기도 같음)
+    $('[data-rrn]', box).setAttribute('inputmode', 'numeric');
+    $('[data-rrn]', box).addEventListener('input', e => {
+      const d = digits(e.target.value).slice(0, 13);
+      const t = d.length > 6 ? d.slice(0, 6) + '-' + d.slice(6) : d.length === 6 && (/-$/.test(e.target.value) || !String(e.inputType || '').startsWith('delete')) ? d + '-' : d;
+      if (t !== e.target.value) e.target.value = t;
+    });
     const rrnOk = () => { const r = v('rrn'); if (r && !/^\d{6}-?\d{7}$/.test(r)) { toast('주민등록번호 모양을 확인해 주세요 (13자리)'); return false; } return true; };
     // 미리보기: 서버에 아무것도 쓰지 않음 (발급 대장·발급번호·신청함 그대로). 입력 창도 열어 둠
     $('[data-preview]', box).addEventListener('click', () => { if (!rrnOk()) return; printCert(certHtml('', true)); });
@@ -2893,7 +2900,8 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       .c-t .lb{letter-spacing:0;white-space:nowrap}
       .c-t .c{text-align:center} .c-t .sm{font-size:10pt} .c-t .two{font-size:10pt;line-height:1.05}
       .c-t .big{text-align:center;font:700 13pt 'Malgun Gothic','Dotum',sans-serif}
-      .c-t .rrn{text-align:center;font:700 13pt 'Malgun Gothic','Dotum',sans-serif;letter-spacing:0.3mm}
+      .c-t .rrn{text-align:center;font:700 12pt 'Malgun Gothic','Dotum',sans-serif;letter-spacing:1.4mm;white-space:nowrap;overflow:hidden;padding:0 1mm}
+      .c-t .big{white-space:nowrap;overflow:hidden}
       .c-t td.inner{padding:0;border:0}
       .c-in{width:100%;border-collapse:collapse;table-layout:fixed}
       .c-in td{border:1px solid #000;border-top:0;height:5.9mm;padding:0 1.5mm;text-align:center;font-size:10.5pt;white-space:nowrap;overflow:hidden}
