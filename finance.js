@@ -746,7 +746,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     };
     el('[data-xls]').addEventListener('click', () => downloadXls(`수입헌금기록_${bookName(st.book)}_${compact(r.from)}-${compact(r.to)}`, HEAD, rowsOf(), `${bookName(st.book)} 수입헌금기록 · 기간 : ${compact(r.from)}~${compact(r.to)}`));
     el('[data-csv]').addEventListener('click', () => downloadCsv(`수입헌금기록_${bookName(st.book)}_${compact(r.from)}-${compact(r.to)}`, HEAD, rowsOf()));
-    el('[data-isum]').addEventListener('click', () => openItemSums(r, st.years[st.book + '/' + r.fy] || curYr()));
+    el('[data-isum]').addEventListener('click', () => openItemSums({ list: r.list, from: r.from, to: r.to }, st.years[st.book + '/' + r.fy] || curYr()));   // 입력 칸의 입금구분과는 상관없이 '전체'로 시작
     el('[data-multi]').addEventListener('click', () => openMulti(m));
     el('[data-bulk]').addEventListener('click', () => openBulk(m));
     if (!r.searched) { r.searched = true; try { r.list = await queryEntries(st.book, r.from, r.to); } catch (x) { toast(x.message); } }
@@ -995,8 +995,10 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       const y = st.years[st.book + '/' + s.fy];
       const codes = s.code ? new Set(codesUnder(y, s.code)) : null;
       const qs = norm(s.q), qd = digits(s.q);
-      const list = s.list.filter(e => (!codes || codes.has(e.code)) && (!s.channel || e.channel === s.channel) && (!s.memo || String(e.memo || '').includes(s.memo)) &&
+      const noCh = s.list.filter(e => (!codes || codes.has(e.code)) && (!s.memo || String(e.memo || '').includes(s.memo)) &&
         (!qs || (() => { const w = whoOf(e); return qd && qd === qs ? w.id === qd : norm(w.name).includes(qs); })()));
+      const list = noCh.filter(e => !s.channel || e.channel === s.channel);
+      s.shownNoCh = noCh;
       const total = list.reduce((t, e) => t + (Number(e.amount) || 0), 0);
       s.shown = list;
       el('[data-count]').textContent = `검색결과 (${list.length}건, 합계 : ${won(total)})`;
@@ -1043,11 +1045,17 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     }));
     bindPeriod(m, ([a, b]) => { el('[data-from]').value = compact(a); el('[data-to]').value = compact(b); run(); });
     const fname = () => `수입검색_${bookName(st.book)}_${compact(s.from)}-${compact(s.to)}`;
-    el('[data-isum]').addEventListener('click', () => {
-      if (!s.searched) return toast('먼저 [검색]을 눌러 주세요');
-      const fil = s.code || s.q || s.channel || s.memo;
-      openItemSums({ list: s.shown || s.list, from: s.from, to: s.to }, st.years[st.book + '/' + s.fy], 'in',
-        `검색한 기간(${compact(s.from)}~${compact(s.to)})의 ${esc(bookName(st.book))} 수입${fil ? ' 중 <b>항목·이름·입금구분·비고 조건에 맞는 것만</b>' : ''} 합계입니다.`);
+    // 입금구분·항목·보기는 바꾸면 [검색] 없이 바로 다시 그림 (이미 받아 온 목록을 거르기만 함)
+    el('[data-ch]').addEventListener('change', () => { s.channel = el('[data-ch]').value; if (s.searched) draw(); });
+    el('[data-code]').addEventListener('change', () => { s.code = el('[data-code]').value; if (s.searched) draw(); });
+    el('[data-isum]').addEventListener('click', async () => {
+      // 위 칸에 지금 적힌 조건 그대로: 기간이 바뀌었으면 먼저 검색, 아니면 거르기만 다시
+      const a = parseDay(el('[data-from]').value), b = parseDay(el('[data-to]').value);
+      if (!s.searched || a !== s.from || b !== s.to) { await run(); if (!s.searched) return; }
+      else { Object.assign(s, { code: el('[data-code]').value, q: el('[data-q]').value.trim(), channel: el('[data-ch]').value, memo: el('[data-memo]').value.trim() }); draw(); }
+      const fil = s.code || s.q || s.memo;
+      openItemSums({ list: s.shownNoCh || s.list, from: s.from, to: s.to, channel: s.channel }, st.years[st.book + '/' + s.fy], 'in',
+        `검색한 기간(${compact(s.from)}~${compact(s.to)})의 ${esc(bookName(st.book))} 수입${fil ? ' 중 <b>항목·이름·비고 조건에 맞는 것만</b>' : ''} 합계입니다. 입금구분은 위에서 바로 바꿀 수 있습니다.`);
     });
     el('[data-xls]').addEventListener('click', () => downloadXls(fname(), table.head, table.rows, `${bookName(st.book)} 수입검색 · 기간 : ${compact(s.from)}~${compact(s.to)}`));
     el('[data-csv]').addEventListener('click', () => downloadCsv(fname(), table.head, table.rows));
@@ -1352,10 +1360,13 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
   // kind: 'in' 헌금항목별합계 / 'out' 지출항목별합계. note: 어떤 목록을 합했는지 아래에 적는 말
   function openItemSums(r, yr, kind = 'in', note = '') {
     let mode = ls.get('gj_fin_isum', 'top') === 'tree' ? 'tree' : 'top';
-    const list = (r.list || []).filter(e => (e.kind || 'in') === kind);
+    const all = (r.list || []).filter(e => (e.kind || 'in') === kind);
+    let ch = kind === 'in' ? (r.channel || '') : '';                               // 입금구분: '' 전체 / 오프라인 / 온라인 — 창 안에서 바로 바꿈
+    let list = all, total = 0;
     const word = kind === 'in' ? '수입' : '지출';
     const cap = `${kind === 'in' ? '헌금' : '지출'}항목별합계 [${compact(r.from)}~${compact(r.to)}]`;
-    const total = list.reduce((t, e) => t + (Number(e.amount) || 0), 0);
+    const pick = () => { list = ch ? all.filter(e => (e.channel || '오프라인') === ch) : all; total = list.reduce((t, e) => t + (Number(e.amount) || 0), 0); };
+    pick();
     const tableHtml = () => {
       const rows = itemSumRows(yr, list, mode, kind);
       const leafSum = rows.filter(x => !x.parent || mode !== 'tree');
@@ -1363,14 +1374,15 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         ${rows.map((x, i) => `<tr class="${mode === 'tree' && x.parent ? 'gh' : ''}"><td class="c">${i + 1}</td><td class="c">${esc(x.code)}</td><td class="${mode === 'tree' && x.level ? 'lv' + Math.min(3, x.level) : ''}">${esc(x.name)}</td><td class="n">${won(x.n)}</td><td class="n">${won(x.v)}</td></tr>`).join('') || `<tr><td colspan="5" class="c">이 기간에 ${word} 기록이 없습니다.</td></tr>`}
         </tbody><tfoot><tr class="tt"><td colspan="3" class="c">총합계</td><td class="n">${won(mode === 'tree' ? list.length : leafSum.reduce((t, x) => t + x.n, 0))}</td><td class="n">${won(total)}</td></tr></tfoot></table>`;
     };
-    const printBody = () => `<h2>${esc(bookName(st.book))} ${esc(cap)}</h2><p class="cap">${mode === 'tree' ? '항목별 합계' : '상위항목별 합계'} · ${esc(O.churchName)}</p>${tableHtml()}`;
+    const printBody = () => `<h2>${esc(bookName(st.book))} ${esc(cap)}</h2><p class="cap">${mode === 'tree' ? '항목별 합계' : '상위항목별 합계'}${ch ? ` · 입금구분 : ${esc(ch)}` : ''} · ${esc(O.churchName)}</p>${tableHtml()}`;
     const box = document.createElement('div');
     box.className = 'fin-modal';
     box.innerHTML = `<div class="fin-modal-in fin-isum">
       <div class="fin-drillhead"><h3>${esc(cap)} <span class="fin-muted">${esc(bookName(st.book))}</span></h3>
         <button class="fb fin-isbtn fin-isprint" data-print>인쇄</button><button class="fb fin-isbtn fin-isxls" data-xls>엑셀</button><button class="fb fb-gray fin-x" data-close aria-label="닫기">✕</button></div>
       <p class="fin-isradio"><label class="fin-chk"><input type="radio" name="ism" value="top" ${mode === 'top' ? 'checked' : ''}> 상위항목별 합계</label>
-        <label class="fin-chk"><input type="radio" name="ism" value="tree" ${mode === 'tree' ? 'checked' : ''}> 항목별 합계</label></p>
+        <label class="fin-chk"><input type="radio" name="ism" value="tree" ${mode === 'tree' ? 'checked' : ''}> 항목별 합계</label>
+        ${kind === 'in' ? `<span class="fin-isch"><b>입금구분</b> ${[['', '전체'], ...CHANNELS.map(c => [c, c])].map(([v, l]) => `<label class="fin-chk"><input type="radio" name="isch" value="${v}" ${v === ch ? 'checked' : ''}> ${l}</label>`).join('')}</span>` : ''}</p>
       <div class="pr" data-tab></div>
       <p class="fin-muted">※ ${note || `위 [기간검색]으로 검색한 기간(${compact(r.from)}~${compact(r.to)})의 ${esc(bookName(st.book))} ${word}입니다. 다른 기간은 [기간검색]을 바꿔 [검색]한 뒤 다시 누르세요.`}</p>
       <div class="fin-actions"><button class="fb fb-gray" data-close>닫기</button></div></div>${PR_CSS}`;
@@ -1378,13 +1390,14 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     const draw = () => { $('[data-tab]', box).innerHTML = tableHtml(); };
     draw();
     $$('input[name=ism]', box).forEach(x => x.addEventListener('change', () => { mode = x.value; ls.set('gj_fin_isum', mode); draw(); }));
+    $$('input[name=isch]', box).forEach(x => x.addEventListener('change', () => { ch = x.value; pick(); draw(); }));
     const esc2 = ev => { if (ev.key === 'Escape') close(); };
     const close = () => { box.remove(); document.removeEventListener('keydown', esc2); };
     $$('[data-close]', box).forEach(x => x.addEventListener('click', close));
     box.addEventListener('click', ev => { if (ev.target === box) close(); });
     document.addEventListener('keydown', esc2);
     $('[data-print]', box).addEventListener('click', () => printHtml(cap, prWrap(printBody())));
-    $('[data-xls]', box).addEventListener('click', () => downloadHtmlXls(`${kind === 'in' ? '헌금' : '지출'}항목별합계_${bookName(st.book)}_${compact(r.from)}-${compact(r.to)}`, printBody()));
+    $('[data-xls]', box).addEventListener('click', () => downloadHtmlXls(`${kind === 'in' ? '헌금' : '지출'}항목별합계_${bookName(st.book)}${ch ? '_' + ch : ''}_${compact(r.from)}-${compact(r.to)}`, printBody()));
   }
 
   /* ====================== 결산 인쇄 고르기 ====================== */
@@ -3327,7 +3340,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
           · <b>이름 선택 후 바로 저장</b>을 체크하면 이름을 고르는 순간 저장됩니다. (금액을 유지해 둘 때 편함)<br>
           · <b>다중 입력하기</b>: 날짜·항목이 같은 헌금을 여러 줄로 한꺼번에 넣고 [모두 저장]합니다.<br>
           · <b>엑셀일괄입력</b>: 온라인 헌금처럼 엑셀로 받은 목록을 한꺼번에 넣습니다. [보기 파일 내려받기]로 모양을 확인하세요.<br>
-          · <b>헌금항목별합계</b>: [저장] 옆 버튼. <b>6.수입검색</b>에도 같은 버튼이 있고(검색 조건에 맞는 것만 합계), <b>7.지출기록 및 검색</b>에는 <b>[지출항목별합계]</b>가 있습니다(목록 거르기에 맞는 것만 합계). 위 [기간검색]으로 검색한 기간의 수입을 항목마다 건수·금액으로 묶어 보여 주고 [인쇄]·[엑셀]이 됩니다. ‘상위항목별 합계’는 맨 아래 항목마다(위 항목 이름을 붙여), ‘항목별 합계’는 위 항목 소계까지 단계별로 보여 줍니다.</p>
+          · <b>헌금항목별합계</b>: [저장] 옆 버튼. <b>6.수입검색</b>에도 같은 버튼이 있고(검색 조건에 맞는 것만 합계), <b>7.지출기록 및 검색</b>에는 <b>[지출항목별합계]</b>가 있습니다(목록 거르기에 맞는 것만 합계). 위 [기간검색]으로 검색한 기간의 수입을 항목마다 건수·금액으로 묶어 보여 주고 [인쇄]·[엑셀]이 됩니다. ‘상위항목별 합계’는 맨 아래 항목마다(위 항목 이름을 붙여), ‘항목별 합계’는 위 항목 소계까지 단계별로 보여 줍니다. 창 안의 <b>입금구분(전체·오프라인·온라인)</b>을 누르면 다시 검색하지 않아도 바로 바뀝니다. 수입검색에서는 위쪽 입금구분·수입항목을 바꾸기만 해도 목록이 바로 바뀝니다.</p>
         <p class="fin-gtip"><b>휴대폰에서 넣을 때</b><br>
           · 입력칸이 <b>‘이름표 | 칸’</b> 두 줄 모양으로 정리되어 나옵니다. 위에서 아래로 차례대로 채우면 됩니다.<br>
           · 키보드 단축키(R·T·Y) 안내처럼 PC에서만 쓰는 설명은 휴대폰에서 감춰집니다. 단축키 자체는 그대로 됩니다.<br>
