@@ -3357,7 +3357,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     ];
     const badge = t => `<span class="fin-gbadge">${t}</span>`;
     m.innerHTML = `${title('사용 설명서')}
-      <div class="fin-actions" style="justify-content:flex-start"><button class="fb fb-blue" data-gprint>설명서 인쇄</button></div>
+      <div class="fin-actions" style="justify-content:flex-start"><a class="fb fb-red" href="guide/" target="_blank" rel="noopener" style="text-decoration:none">📷 그림으로 보는 설명서</a><button class="fb fb-blue" data-gprint>설명서 인쇄</button></div>
       <div class="fin-guide">
         <div class="fin-gbox"><b>이 프로그램은 지금까지 쓰던 재정 프로그램(디모데)과 같은 모양으로 만들었습니다.</b><br>
           메뉴 이름과 입력 순서가 거의 같으니, 하던 대로 하시면 됩니다. 다른 점만 잘 읽어 주세요.

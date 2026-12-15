@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>재정 프로그램 그림 설명서 · 장유중앙교회</title>
+<meta name="robots" content="noindex">
+<style>
+:root{--ink:#1f2937;--sub:#5b6472;--line:#e3e7ee;--bg:#f5f7fb;--card:#fff;--blue:#1f5fa8;--blue2:#e8f0fb;--red:#d9344a;--yel:#fff8db;--grn:#e9f7ef}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:12px}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;font-size:17px;line-height:1.75;word-break:keep-all}
+.wrap{max-width:980px;margin:0 auto;padding:0 16px 80px}
+header.hero{background:linear-gradient(135deg,#1f5fa8,#2f7bd0);color:#fff;padding:44px 16px 36px}
+header.hero .wrap{padding-bottom:0}
+header.hero h1{margin:0 0 6px;font-size:30px;line-height:1.3}
+header.hero p{margin:4px 0;opacity:.95}
+.hero a.go{display:inline-block;margin-top:14px;background:#fff;color:var(--blue);font-weight:700;padding:10px 18px;border-radius:10px;text-decoration:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin:22px 0;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+h2{font-size:24px;margin:0 0 12px;padding-bottom:10px;border-bottom:2px solid var(--blue2);color:var(--blue)}
+h2 .no{display:inline-block;background:var(--blue);color:#fff;border-radius:8px;padding:0 10px;margin-right:8px;font-size:19px}
+h3{font-size:19px;margin:26px 0 8px}
+p{margin:8px 0}
+figure{margin:14px 0 6px;text-align:center}
+figure img{max-width:min(100%,var(--mw,100%));height:auto;border:1px solid var(--line);border-radius:10px;cursor:zoom-in;background:#fff}
+figure.phone img{max-width:340px}
+figure figcaption{font-size:14px;color:var(--sub);margin-top:4px}
+ol.steps{list-style:none;padding:0;margin:10px 0;counter-reset:s}
+ol.steps>li{position:relative;padding:8px 0 8px 44px;border-bottom:1px dashed var(--line)}
+ol.steps>li:last-child{border-bottom:0}
+ol.steps>li b.n,.n{position:absolute;left:0;top:9px;width:30px;height:30px;border-radius:50%;background:var(--red);color:#fff;font-weight:800;font-size:15px;line-height:30px;text-align:center}
+.n.inl{position:static;display:inline-block;width:24px;height:24px;line-height:24px;font-size:13px;vertical-align:1px}
+.tip,.warn,.ok{border-radius:12px;padding:12px 16px;margin:14px 0}
+.tip{background:var(--yel);border:1px solid #f1df95}
+.warn{background:#fdecee;border:1px solid #f5bcc4}
+.ok{background:var(--grn);border:1px solid #b9e3c8}
+.tip b.h,.warn b.h,.ok b.h{display:block;margin-bottom:2px}
+kbd{display:inline-block;border:1px solid #c9ced8;border-bottom-width:3px;border-radius:6px;padding:0 7px;font-family:inherit;font-size:15px;background:#fff;line-height:1.5}
+.btn{display:inline-block;border-radius:6px;padding:0 8px;font-size:15px;font-weight:700;background:var(--blue2);color:var(--blue);border:1px solid #c6d8f2;white-space:nowrap}
+.btn.red{background:#fde5e8;color:#b4232f;border-color:#f3b8bf}
+.btn.grn{background:#e3f5ea;color:#1c7a43;border-color:#b5e0c4}
+table.t{width:100%;border-collapse:collapse;margin:10px 0;font-size:16px}
+table.t th,table.t td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+table.t th{background:#f0f3f8;white-space:nowrap}
+nav.toc{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin-top:10px}
+nav.toc a{display:block;padding:10px 14px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--ink);background:#fff}
+nav.toc a:hover{border-color:var(--blue);background:var(--blue2)}
+nav.toc a b{color:var(--blue);margin-right:6px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.qa dt{font-weight:800;margin-top:14px}
+.qa dt::before{content:"Q. ";color:var(--blue)}
+.qa dd{margin:4px 0 0 0;padding-left:26px}
+.qa dd::before{content:"A. ";margin-left:-26px;color:var(--red);font-weight:800}
+.top{position:fixed;right:14px;bottom:14px;background:var(--blue);color:#fff;border-radius:50%;width:46px;height:46px;line-height:46px;text-align:center;text-decoration:none;font-size:20px;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.print{float:right;font-size:15px;background:#fff;color:var(--blue);border:1px solid #c6d8f2;border-radius:8px;padding:6px 12px;cursor:pointer;font-family:inherit}
+#lb{position:fixed;inset:0;background:rgba(10,15,25,.88);display:none;align-items:center;justify-content:center;z-index:50;cursor:zoom-out;padding:12px;overflow:auto}
+#lb img{max-width:96vw;width:auto;max-height:none;margin:auto}
+#lb.on{display:flex}
+@media (max-width:700px){
+  body{font-size:16px}
+  header.hero h1{font-size:24px}
+  .card{padding:16px 14px;border-radius:12px}
+  h2{font-size:21px}
+  .cols{grid-template-columns:1fr}
+  #lb img{max-width:200%}
+  .print{display:none}
+}
+@media print{
+  body{background:#fff;font-size:12.5pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .toch{display:none}
+  header.hero{background:none;color:#000;padding:0 0 10px;border-bottom:2px solid #000}
+  .hero a.go,.top,.print,nav.toc{display:none}
+  .card{border:0;box-shadow:none;padding:0;margin:0 0 14px;break-before:page}
+  .card.first{break-before:auto}
+  figure{break-inside:avoid}
+  figure img{max-height:150mm;width:auto}
+  .tip,.warn,.ok,ol.steps>li{break-inside:avoid}
+  @page{size:A4;margin:14mm 13mm}
+}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <h1>📒 재정 프로그램 그림 설명서</h1>
+  <p>장유중앙교회 재정부를 위한 <b>새 재정 프로그램</b> 사용법입니다.</p>
+  <p>그림 속 <b>빨간 번호</b> ①②③ 순서대로 따라 하시면 됩니다.</p>
+  <p style="font-size:14px;opacity:.85">※ 그림 속 이름과 금액은 모두 연습용으로 지어낸 것입니다.</p>
+  <a class="go" href="../">재정 프로그램 열기 →</a>
+</div></header>
+
+<main class="wrap">
+
+<section class="card first" id="intro">
+  <button class="print" onclick="window.print()">🖨 설명서 인쇄</button>
+  <h2>먼저 알아 두세요</h2>
+  <p>새 프로그램은 지금까지 쓰던 <b>디모데 재정 프로그램과 거의 같은 모양</b>으로 만들었습니다. 메뉴 이름, 입력 순서, 결산서 모양이 같습니다. <b>달라진 점은 세 가지뿐</b>입니다.</p>
+  <table class="t">
+    <tr><th>무엇이</th><th>예전 (디모데)</th><th>지금 (새 프로그램)</th></tr>
+    <tr><td>어디서</td><td>교회 사무실 컴퓨터</td><td><b>인터넷이 되는 곳 어디서나</b> (교회 컴퓨터·집 컴퓨터·휴대폰)</td></tr>
+    <tr><td>헌금자 입력</td><td>교인 번호(ID)를 찾아서</td><td><b>이름</b>을 치면 사람이 나옵니다</td></tr>
+    <tr><td>저장</td><td>그 컴퓨터에만</td><td><b>바로 서버에 저장</b> → 다른 분 화면에도 똑같이 보입니다</td></tr>
+  </table>
+  <div class="ok"><b class="h">👍 겁내지 않으셔도 됩니다</b>
+    잘못 넣은 것은 언제든 고치고 지울 수 있습니다. 고치거나 지운 기록도 <b>누가 언제 했는지</b> 따로 남아서, 실수로 지워도 찾을 수 있습니다.</div>
+
+  <h3 class="toch">차례</h3>
+  <nav class="toc">
+    <a href="#s1"><b>1</b>처음 들어가기 (로그인)</a>
+    <a href="#s2"><b>2</b>첫 화면 둘러보기</a>
+    <a href="#s3"><b>3</b>헌금 입력하기 ★</a>
+    <a href="#s4"><b>4</b>잘못 넣은 것 고치기·지우기</a>
+    <a href="#s5"><b>5</b>헌금항목별합계 보기</a>
+    <a href="#s6"><b>6</b>수입 찾아보기 (수입검색)</a>
+    <a href="#s7"><b>7</b>지출 입력하기</a>
+    <a href="#s8"><b>8</b>결산서 보기·인쇄</a>
+    <a href="#s9"><b>9</b>주간 재정장부 한 번에 인쇄 ★</a>
+    <a href="#s10"><b>10</b>기부금 영수증 발급 ★</a>
+    <a href="#s11"><b>11</b>휴대폰에서 쓰기</a>
+    <a href="#s12"><b>12</b>비밀번호 바꾸기</a>
+    <a href="#s13"><b>13</b>자주 묻는 질문</a>
+  </nav>
+</section>
+
+<!-- 1 -->
+<section class="card" id="s1">
+  <h2><span class="no">1</span>처음 들어가기 (로그인)</h2>
+  <p>담임목사님께 따로 받은 <b>아이디와 비밀번호</b>로 들어갑니다. 크롬이나 삼성 인터넷으로 여세요.</p>
+  <div class="cols">
+    <figure><img src="img/01-login.jpg" alt="로그인 화면" loading="lazy"><figcaption>로그인 화면</figcaption></figure>
+    <div>
+      <ol class="steps">
+        <li><b class="n">1</b><b>아이디</b>를 넣습니다. (보통 내 이름입니다)</li>
+        <li><b class="n">2</b><b>비밀번호</b>를 넣습니다.</li>
+        <li><b class="n">3</b><span class="btn">아이디로 로그인</span>을 누릅니다.</li>
+        <li><b class="n">4</b>구글 계정을 받으신 분만 <span class="btn">Google 계정으로 로그인</span>을 누릅니다.</li>
+      </ol>
+      <div class="tip"><b class="h">💡 한 번만 로그인하면 됩니다</b>
+        내 컴퓨터·내 휴대폰에서는 다음부터 바로 들어가집니다.<br>
+        <b>교회 사무실처럼 여럿이 쓰는 컴퓨터</b>에서는 다 쓰고 꼭 <span class="btn">로그아웃</span>을 누르세요.</div>
+      <div class="warn"><b class="h">⚠ 카카오톡에서 주소를 눌렀다면</b>
+        카카오톡 안에서 열리면 구글 로그인이 안 될 수 있습니다. 오른쪽 위 <b>⋮</b> → <b>다른 브라우저로 열기</b>를 누르세요.</div>
+    </div>
+  </div>
+  <p>처음 들어오신 뒤에는 <a href="#s12">12. 비밀번호 바꾸기</a>에서 나만 아는 비밀번호로 바꿔 주세요.</p>
+</section>
+
+<!-- 2 -->
+<section class="card" id="s2">
+  <h2><span class="no">2</span>첫 화면 둘러보기</h2>
+  <figure><img src="img/02-main.jpg" alt="첫 화면" loading="lazy"><figcaption>컴퓨터에서 본 첫 화면</figcaption></figure>
+  <ol class="steps">
+    <li><b class="n">1</b>누가 로그인했는지 보입니다. 옆에 <span class="btn">로그아웃</span>이 있습니다.</li>
+    <li><b class="n">2</b><b>재정종류</b> — 일반회계·건축회계·선교회계·장학회계 중 지금 다룰 회계를 고릅니다.<br><b style="color:var(--red)">입력하기 전에 꼭 확인하세요!</b> 일반헌금을 건축회계에 넣는 실수가 가장 흔합니다.</li>
+    <li><b class="n">3</b><b>메뉴</b> — 디모데와 같은 순서입니다. 자주 쓰는 것은 <b>5.수입(헌금)기록, 6.수입검색, 7.지출기록, 기간단위검색(결산), 주간 재정장부</b>입니다.</li>
+    <li><b class="n">4</b><span class="btn">📖 사용 설명서</span> — 프로그램 안에도 글로 된 자세한 설명서가 있습니다.</li>
+    <li><b class="n">5</b>지금 보고 있는 화면 이름입니다.</li>
+  </ol>
+  <div class="tip"><b class="h">💡 권한에 따라 메뉴가 다릅니다</b>
+    <b>회계</b>는 입력·조회, <b>재정부장</b>은 항목·예산 설정까지 보입니다. 내 화면에 어떤 메뉴가 안 보이면 권한 때문이니 걱정하지 마세요.</div>
+</section>
+
+<!-- 3 -->
+<section class="card" id="s3">
+  <h2><span class="no">3</span>헌금 입력하기 <small>— 5.수입(헌금)기록</small></h2>
+  <p>가장 많이 하실 일입니다. 위에서 아래로 <b>①→⑥ 순서</b>로 채우면 됩니다.</p>
+  <figure><img src="img/03-income.jpg" alt="수입 입력 화면" loading="lazy"><figcaption>수입(헌금) 입력 칸</figcaption></figure>
+  <ol class="steps">
+    <li><b class="n">1</b><b>날짜</b> — 노란 칸에 <kbd>20261213</kbd>처럼 8자리 숫자로 넣습니다. 오늘 날짜가 미리 들어 있습니다. <b>몇째 주</b>는 자동으로 채워집니다.</li>
+    <li><b class="n">2</b><b>수입항목</b> — 목록에서 고르거나, 노란 칸에 <kbd>십일조</kbd>처럼 항목 이름을 치면 자동으로 골라집니다.</li>
+    <li><b class="n">3</b><b>입금구분</b> — 헌금함·현금은 <b>오프라인</b>, 계좌로 들어온 것은 <b>온라인</b>.</li>
+    <li><b class="n">4</b><b>이름</b> — 이름을 치고 <kbd>Enter</kbd>를 누르면 아래에 사람 목록이 뜹니다. (아래 그림)</li>
+    <li><b class="n">5</b><b>금액</b> — 숫자를 넣습니다. 빨리 넣는 요령은 아래 노란 상자를 보세요.</li>
+    <li><b class="n">6</b><span class="btn">💾 저장</span>을 누르거나, 금액 칸에서 <kbd>Enter</kbd>를 누르면 저장됩니다.</li>
+  </ol>
+
+  <h3>④ 이름을 치면 이렇게 사람이 나옵니다</h3>
+  <div class="cols">
+    <figure><img src="img/04-namepop.jpg" alt="이름 찾기" loading="lazy"><figcaption>같은 이름이 여럿이면 세대주를 보고 고릅니다</figcaption></figure>
+    <div>
+      <ol class="steps">
+        <li><b class="n">1</b>이름 칸에 이름을 치고 <kbd>Enter</kbd>.</li>
+        <li><b class="n">2</b>목록에서 맞는 분을 누릅니다. 같은 이름이 있으면 <b>ID 번호와 세대주 이름</b>을 보고 고르세요.</li>
+      </ol>
+      <div class="tip"><b class="h">💡 교인이 아닌 분의 헌금은?</b>
+        목록에 없으면 아래쪽 <span class="btn">무아이디(0번)로 이름만 적기</span>를 누르세요. 이름만 적힌 채로 저장됩니다.</div>
+    </div>
+  </div>
+
+  <div class="tip"><b class="h">⌨ 금액을 빨리 넣는 요령 (디모데와 같아요)</b>
+    <kbd>5</kbd><kbd>R</kbd> → 500 &nbsp;·&nbsp; <kbd>5</kbd><kbd>T</kbd> → 5,000 &nbsp;·&nbsp; <kbd>5</kbd><kbd>Y</kbd> → 50,000<br>
+    금액 칸 아래 <b>₩1,000 / ₩10,000</b>을 고르면 <kbd>5</kbd>만 쳐도 5,000 / 50,000이 됩니다.</div>
+
+  <h3>저장하면 아래 목록에 바로 나타납니다</h3>
+  <figure><img src="img/05-list.jpg" alt="저장 후 목록" loading="lazy"><figcaption>방금 넣은 헌금이 맨 위에 보입니다</figcaption></figure>
+  <ol class="steps">
+    <li><b class="n">1</b><b>최종입력</b> — 마지막으로 저장한 내용과 지금까지의 <b>건수·합계</b>가 보입니다. 저장이 잘 됐는지 여기서 확인하세요.</li>
+    <li><b class="n">2</b>방금 넣은 헌금입니다.</li>
+    <li><b class="n">3</b><b>✔</b> 고치기 &nbsp; <b class="n inl">4</b> <b>✖</b> 지우기 — 자세한 것은 <a href="#s4">4장</a>.</li>
+  </ol>
+
+  <h3>같은 날·같은 항목 헌금을 여러 줄로 한꺼번에 — 다중 입력하기</h3>
+  <p>화면 위쪽 <span class="btn">다중 입력하기</span>를 누르면 아래처럼 줄이 여러 개인 창이 뜹니다. 이름·금액을 줄마다 넣고 <span class="btn">모두 저장</span>을 누르면 한 번에 저장됩니다.</p>
+  <figure><img src="img/07-multi.jpg" alt="다중 입력하기" loading="lazy"><figcaption>다중 입력하기 창</figcaption></figure>
+
+  <div class="tip"><b class="h">💡 편하게 넣는 체크 상자들</b>
+    · <b>금액 입력값 유지</b>: 같은 금액을 여러 분 넣을 때 금액이 지워지지 않습니다.<br>
+    · <b>이름 선택 후 바로 저장</b>: 이름을 고르는 순간 저장됩니다. (금액 유지와 같이 쓰면 아주 빠릅니다)<br>
+    · <b>엑셀일괄입력</b>: 온라인 헌금처럼 엑셀로 받은 목록을 한꺼번에 넣습니다.</div>
+</section>
+
+<!-- 4 -->
+<section class="card" id="s4">
+  <h2><span class="no">4</span>잘못 넣은 것 고치기·지우기</h2>
+  <ol class="steps">
+    <li><b class="n">1</b>수입기록 화면 맨 위 <b>기간검색</b>에 날짜를 넣고 <span class="btn red">검색</span>을 누릅니다. 그 기간에 넣은 목록이 나옵니다.</li>
+    <li><b class="n">2</b>고칠 줄의 <b>✔</b>를 누르면 그 내용이 위 입력칸으로 올라옵니다. 고친 뒤 <span class="btn">💾 수정 저장</span>. 그만두려면 <span class="btn">수정 취소</span>.</li>
+    <li><b class="n">3</b>지울 줄의 <b>✖</b>를 누르고 <b>확인</b>을 누릅니다.</li>
+  </ol>
+  <div class="ok"><b class="h">👍 안심하세요</b> 지운 줄도 완전히 없어지지 않고 ‘지움’ 표시만 됩니다. 누가 언제 고치고 지웠는지 기록이 남습니다.</div>
+</section>
+
+<!-- 5 -->
+<section class="card" id="s5">
+  <h2><span class="no">5</span>헌금항목별합계 보기</h2>
+  <p>예배 후 헌금을 다 넣고 나서, <b>항목마다 건수와 합계</b>를 확인할 때 씁니다. 헌금 봉투 합계와 맞춰 보세요.</p>
+  <p>이 단추는 세 군데에 있습니다: <b>5.수입기록</b>의 <span class="btn">💾 저장</span> 옆, <b>6.수입검색</b>, <b>7.지출기록</b>(<span class="btn">지출항목별합계</span>).</p>
+  <figure><img src="img/06-isum.jpg" alt="헌금항목별합계" loading="lazy"><figcaption>헌금항목별합계 창</figcaption></figure>
+  <ol class="steps">
+    <li><b class="n">1</b><b>상위항목별 합계</b>(크게 묶어서) 또는 <b>항목별 합계</b>(자세히)를 고릅니다.</li>
+    <li><b class="n">2</b><b>입금구분</b> — 전체 / 오프라인 / 온라인을 누르면 <b>바로</b> 바뀝니다. 헌금함 돈만 맞춰 볼 때는 ‘오프라인’.</li>
+    <li><b class="n">3</b><span class="btn">인쇄</span> — 종이로 뽑습니다.</li>
+    <li><b class="n">4</b><span class="btn">엑셀</span> — 엑셀 파일로 저장합니다.</li>
+  </ol>
+  <div class="tip"><b class="h">💡 기간은 어디서 정하나요?</b> 수입기록 화면 맨 위 <b>기간검색</b>에서 정한 기간의 합계가 나옵니다. 다른 기간을 보려면 기간을 바꿔 <span class="btn red">검색</span>한 뒤 다시 누르세요.</div>
+</section>
+
+<!-- 6 -->
+<section class="card" id="s6">
+  <h2><span class="no">6</span>수입 찾아보기 <small>— 6.수입검색</small></h2>
+  <p>“홍길동 성도님이 이번 달에 무엇을 얼마 하셨지?” 같은 것을 찾을 때 씁니다. 비워 둔 칸은 ‘전체’라는 뜻입니다.</p>
+  <figure><img src="img/08-search.jpg" alt="수입검색" loading="lazy"><figcaption>수입검색 화면</figcaption></figure>
+  <ol class="steps">
+    <li><b class="n">1</b><b>기간</b> — 시작 날짜와 끝 날짜. 옆 <span class="btn">기간선택</span>으로 ‘당월·이번주’를 한 번에 고를 수도 있습니다.</li>
+    <li><b class="n">2</b><b>이름</b> — 찾을 분의 이름 (비우면 모든 사람)</li>
+    <li><b class="n">3</b><b>입금구분</b> — 전체 / 오프라인 / 온라인. 바꾸면 결과가 바로 바뀝니다.</li>
+    <li><b class="n">4</b><span class="btn red">검색</span></li>
+    <li><b class="n">5</b><span class="btn">헌금항목별합계</span> — 찾은 결과를 항목별로 묶어 봅니다.</li>
+  </ol>
+  <div class="tip"><b class="h">💡 주보에 옮겨 적을 때</b> <b>정렬</b>을 <b>1 항목 ▲ · 2 이름 ▲</b>로 두면 항목별로 ㄱㄴㄷ 순서가 됩니다. <span class="btn">인쇄</span>·<span class="btn grn">엑셀실행</span>도 이 순서로 나옵니다.</div>
+</section>
+
+<!-- 7 -->
+<section class="card" id="s7">
+  <h2><span class="no">7</span>지출 입력하기 <small>— 7.지출기록 및 검색</small></h2>
+  <figure><img src="img/09-expense.jpg" alt="지출 입력" loading="lazy"><figcaption>지출 입력 칸</figcaption></figure>
+  <ol class="steps">
+    <li><b class="n">1</b><b>날짜</b> — 8자리. 지출은 <b>‘주’를 직접</b> 고릅니다.</li>
+    <li><b class="n">2</b><b>지출항목</b> — 목록에서 고르거나 이름을 칩니다.</li>
+    <li><b class="n">3</b><b>지급처</b> — 돈을 받은 곳 (예: ○○문구). 지급구분(계좌이체·현금·카드)도 고릅니다.</li>
+    <li><b class="n">4</b><b>금액</b></li>
+    <li><b class="n">5</b><span class="btn">📎 영수증 사진·파일 추가</span> — 영수증 사진을 <b>한 건에 4장까지</b> 붙일 수 있습니다. 휴대폰이면 바로 찍어서 붙입니다.</li>
+    <li><b class="n">6</b><span class="btn">💾 저장</span></li>
+    <li><b class="n">7</b><span class="btn">지출항목별합계</span> — 아래 목록의 지출을 항목별로 묶어 봅니다.</li>
+  </ol>
+</section>
+
+<!-- 8 -->
+<section class="card" id="s8">
+  <h2><span class="no">8</span>결산서 보기·인쇄 <small>— 기간단위검색(결산)</small></h2>
+  <p>디모데 결산서와 <b>같은 모양, 같은 계산</b>으로 나옵니다.</p>
+  <figure><img src="img/10-report.jpg" alt="결산 화면" loading="lazy"><figcaption>기간단위검색(결산)</figcaption></figure>
+  <ol class="steps">
+    <li><b class="n">1</b><b>회계년도</b>를 고릅니다.</li>
+    <li><b class="n">2</b><b>기간</b> — 날짜를 직접 넣거나,</li>
+    <li><b class="n">3</b><span class="btn">기간선택</span>을 눌러 ‘11월’, ‘1/4분기’처럼 한 번에 고릅니다. (아래 그림)</li>
+    <li><b class="n">4</b><span class="btn red">검색</span>을 누르면 결산서가 나옵니다.</li>
+    <li><b class="n">5</b><span class="btn">인쇄</span> — 어떤 모양으로 뽑을지 고르는 창이 뜹니다. (아래 그림)</li>
+    <li><b class="n">6</b>금액을 누르면 그 금액이 <b>어떤 기록들로 이루어졌는지</b> 날짜 순으로 보여 줍니다. 두 번 들어간 기록은 빨갛게 표시됩니다.</li>
+  </ol>
+
+  <h3>③ 기간선택 창</h3>
+  <figure><img src="img/11-picker.jpg" alt="기간선택" loading="lazy"><figcaption>디모데와 같은 기간선택 창</figcaption></figure>
+  <ol class="steps">
+    <li><b class="n">1</b>왼쪽에서 <b>연도</b>를 고릅니다.</li>
+    <li><b class="n">2</b><b>오늘 · 이번주 · 당월</b>. 양옆 <b>&lt; &gt;</b>를 누르면 하루·한 주·한 달씩 앞뒤로 옮겨집니다.</li>
+    <li><b class="n">3</b><b>분기·반기·전체</b></li>
+    <li><b class="n">4</b><b>1월 ~ 12월</b></li>
+    <li><b class="n">5</b><b>계속검색</b>을 체크하면 고르자마자 바로 검색까지 됩니다.</li>
+  </ol>
+
+  <h3>⑤ 인쇄할 모양 고르기</h3>
+  <div class="cols">
+    <figure><img src="img/12-printpick.jpg" alt="인쇄 선택" loading="lazy"><figcaption>13가지 인쇄 모양</figcaption></figure>
+    <div>
+      <ol class="steps">
+        <li><b class="n">1</b><b>결재라인 숨기기</b> — 결재란 없이 뽑을 때 체크합니다.</li>
+        <li><b class="n">2</b>뽑을 모양을 고릅니다.<br>
+          · <b>정식 인쇄</b>: 보통 쓰는 결산서<br>
+          · <b>상황 보고서</b>: 큰 항목만, 수입·지출을 한 장에<br>
+          · <b>헌금항목별 교인목록</b>: 항목마다 누가 얼마<br>
+          · <b>수입내역서 / 지출내역서</b>: 한 줄씩 전부</li>
+        <li><b class="n">3</b><span class="btn">실행</span>을 누르면 인쇄 창이 열립니다.</li>
+      </ol>
+    </div>
+  </div>
+  <figure><img src="img/13-print-formal.jpg" alt="결산서 인쇄" loading="lazy" style="--mw:640px"><figcaption>‘정식 인쇄’로 뽑은 결산서 (결재란 포함)</figcaption></figure>
+</section>
+
+<!-- 9 -->
+<section class="card" id="s9">
+  <h2><span class="no">9</span>주간 재정장부 한 번에 인쇄 <small>— 주간 재정장부(전체 인쇄)</small></h2>
+  <p>한 주(주일~토요일)의 <b>모든 회계</b>(일반·건축·선교·장학…)를 <b>한 번에</b> 뽑습니다. 매주 재정장부로 묶어 두실 때 쓰세요.</p>
+  <figure><img src="img/15-weekbook.jpg" alt="주간 재정장부" loading="lazy"><figcaption>주간 재정장부 화면</figcaption></figure>
+  <ol class="steps">
+    <li><b class="n">1</b><b>주일 날짜</b> — 그 주의 주일 날짜. 처음엔 이번 주로 되어 있습니다.</li>
+    <li><b class="n">2</b><span class="btn">◀ 지난 주</span> / <span class="btn">다음 주 ▶</span>로 한 주씩 옮깁니다.</li>
+    <li><b class="n">3</b><b>넣을 것</b> — 결재란, 배우자 이름을 넣을지 고릅니다.</li>
+    <li><b class="n">4</b><span class="btn red">만들기</span>를 누르면 아래에 장부가 나옵니다.</li>
+    <li><b class="n">5</b><span class="btn">인쇄</span>. 엑셀로도 저장할 수 있습니다.</li>
+  </ol>
+  <figure><img src="img/16-print-week.jpg" alt="주간 재정장부 인쇄" loading="lazy" style="--mw:640px"><figcaption>인쇄된 모습</figcaption></figure>
+  <div class="tip"><b class="h">💡 인쇄물 읽는 법</b>
+    · 맨 위 <b>회계별 요약</b>: 지난주까지 잔액 → 이번 주 수입·지출 → 잔액<br>
+    · 수입: <b>헌금자 (배우자) 금액</b>이 한 줄에 세 분씩 나옵니다. 이름 옆 <b>✔</b>는 <b>온라인</b>으로 들어온 헌금입니다.<br>
+    · 항목마다 합계와 함께 <b>(온라인 ○○ · 오프라인 ○○)</b>이 따로 적힙니다.<br>
+    · 지출: 날짜·항목·금액·적요, 그리고 <b>소계</b>와 올해 <b>누계</b>.</div>
+</section>
+
+<!-- 10 -->
+<section class="card" id="s10">
+  <h2><span class="no">10</span>기부금 영수증 발급</h2>
+  <p>연말정산 때 가장 바쁜 일입니다. 순서는 <b>찾기 → 입력 창 → 미리보기 → 발급하고 인쇄</b>입니다.</p>
+
+  <h3>① 신청 받기 — 기부금증명서 신청함</h3>
+  <p>성도님이 교인앱에서 <b>「기부금 영수증 신청」</b>을 하면 여기에 모입니다. 메뉴 옆 <b style="color:var(--red)">빨간 숫자</b>가 아직 처리하지 않은 새 신청 수입니다.</p>
+  <figure><img src="img/17-requests.jpg" alt="신청함" loading="lazy"><figcaption>기부금증명서 신청함</figcaption></figure>
+  <ol class="steps">
+    <li><b class="n">2</b><span class="btn">+ 직접 접수 (전화·대면)</span> — 전화나 직접 찾아오신 분의 신청도 여기 적어 둘 수 있습니다.</li>
+    <li><b class="n">3</b><span class="btn">발급하러 가기</span> — 누르면 아래 ‘가족단위검색’이 <b>이름·연도가 채워진 채</b> 열립니다.</li>
+  </ol>
+
+  <h3>② 헌금 내역 찾기 — 가족단위검색(기부금증명서)</h3>
+  <figure><img src="img/18-family.jpg" alt="가족단위검색" loading="lazy"><figcaption>가족단위검색</figcaption></figure>
+  <ol class="steps">
+    <li><b class="n">1</b>신청함에서 왔으면 주황색 <b>‘신청 처리 중’</b> 띠가 보입니다.</li>
+    <li><b class="n">2</b><b>헌금인</b> 이름 (신청함에서 왔으면 이미 들어 있음)</li>
+    <li><b class="n">3</b><b>어느 재정까지</b> 합칠지 — 교회에서 정한 기준대로 해마다 똑같이 고르세요.</li>
+    <li><b class="n">4</b><b>범위</b> — 개인 / 배우자 포함 / 가족 포함</li>
+    <li><b class="n">5</b><span class="btn red">검색</span> — 합계를 확인합니다.</li>
+    <li><b class="n">6</b><span class="btn">기부금납입증명서 인쇄</span> — 입력 창이 뜹니다. <b>이때는 아직 발급되지 않습니다.</b></li>
+  </ol>
+
+  <h3>③ 입력 창</h3>
+  <figure><img src="img/20-certform.jpg" alt="영수증 입력 창" loading="lazy"><figcaption>기부금 영수증 입력 창</figcaption></figure>
+  <ol class="steps">
+    <li><b class="n">1</b><b>주민등록번호</b> — 앞 6자리를 치면 <b>‘-’가 저절로</b> 들어갑니다. 숫자만 치세요.<br>
+      <span style="color:var(--sub)">주민번호는 서버 어디에도 저장되지 않고, 창을 닫으면 지워집니다.</span></li>
+    <li><b class="n">2</b><b>주소</b> — 교적 주소가 자동으로 들어갑니다. 이사하셨으면 여기서 고칩니다.</li>
+    <li><b class="n">3</b><b>적요</b> — 보통 ‘십일조와 기타헌금’ 그대로 둡니다.</li>
+    <li><b class="n">4</b><b>인쇄 위치</b> — 양식지에 찍힌 자리가 조금 어긋날 때만 mm 단위로 옮깁니다. (한 번 맞추면 기억합니다)</li>
+    <li><b class="n">5</b><span class="btn">미리보기 (발급 안 함)</span> — 마음 놓고 눌러 보세요. 번호가 생기지 않습니다.</li>
+    <li><b class="n">6</b><span class="btn red">발급하고 인쇄</span> — 이때 <b>발급번호(예: 2026-001)</b>가 정해지고 발급 대장에 남습니다.</li>
+  </ol>
+
+  <h3>④ 미리보기 모습</h3>
+  <figure><img src="img/21-cert-preview.jpg" alt="영수증 미리보기" loading="lazy" style="--mw:560px"><figcaption>미리보기에는 ‘미리보기’ 글자가 비스듬히 찍힙니다</figcaption></figure>
+
+  <div class="tip"><b class="h">🖨 교회 양식지에 인쇄할 때</b>
+    · 로고와 주소가 미리 찍힌 <b>교회 양식지</b>를 프린터에 넣습니다.<br>
+    · 인쇄 창에서 <b>용지 A4 · 배율 100%(기본값) · 머리글/바닥글 끄기</b>를 확인하세요.<br>
+    · 처음 한 장은 <b>흰 종이에 미리보기로 뽑아</b> 양식지와 겹쳐 보고, 어긋나면 ④ 인쇄 위치로 맞춥니다.</div>
+  <div class="warn"><b class="h">⚠ 꼭 기억하세요</b>
+    · <span class="btn red">발급하고 인쇄</span>로 만든 번호는 <b>지울 수 없습니다.</b> 연습할 때는 <b>미리보기만</b> 쓰세요.<br>
+    · 잘못 발급한 것은 재정부장이 ‘폐기’만 할 수 있습니다. (번호는 그대로 남음)<br>
+    · 검은 <span class="btn">인쇄</span> 단추는 영수증이 아니라 <b>헌금 내역표</b>입니다.</div>
+</section>
+
+<!-- 11 -->
+<section class="card" id="s11">
+  <h2><span class="no">11</span>휴대폰에서 쓰기</h2>
+  <p>휴대폰에서도 똑같이 입력하고 볼 수 있습니다. 화면이 좁아서 메뉴가 접혀 있는 것만 다릅니다.</p>
+  <div class="cols">
+    <figure class="phone"><img src="img/25-phone.jpg" alt="휴대폰 화면" loading="lazy"><figcaption>휴대폰 첫 화면 — 칸이 위아래로 정리됩니다</figcaption></figure>
+    <figure class="phone"><img src="img/26-phone-menu.jpg" alt="휴대폰 메뉴" loading="lazy"><figcaption>① ☰ 메뉴를 누르면 펼쳐집니다</figcaption></figure>
+  </div>
+  <ol class="steps">
+    <li><b class="n">1</b>맨 위 <b>☰ 메뉴</b> 줄을 누르면 메뉴가 펼쳐집니다. 메뉴를 고르면 다시 접힙니다.</li>
+    <li><b class="n">2</b>빨간 숫자는 <b>새 기부금 영수증 신청</b> 수입니다.</li>
+  </ol>
+  <figure class="phone"><img src="img/27-phone-week.jpg" alt="휴대폰 주간 재정장부" loading="lazy"><figcaption>휴대폰에서 본 주간 재정장부</figcaption></figure>
+  <h3>휴대폰 바탕화면에 아이콘 만들기</h3>
+  <ol class="steps">
+    <li><b class="n">1</b>크롬(또는 삼성 인터넷)으로 프로그램을 엽니다.</li>
+    <li><b class="n">2</b>오른쪽 위 <b>⋮</b> (삼성 인터넷은 아래 <b>≡</b>) 를 누릅니다.</li>
+    <li><b class="n">3</b><b>홈 화면에 추가</b> (또는 <b>앱 설치</b>) → <b>설치</b>.</li>
+  </ol>
+  <p>바탕화면에 <b>‘교적·재정’</b> 아이콘이 생기고, 누르면 앱처럼 바로 열립니다. 아이폰은 사파리 아래 <b>공유(□↑)</b> → <b>홈 화면에 추가</b>.</p>
+</section>
+
+<!-- 12 -->
+<section class="card" id="s12">
+  <h2><span class="no">12</span>비밀번호 바꾸기</h2>
+  <p>메뉴 맨 아래 <b>비밀번호 바꾸기</b>를 누릅니다. 처음 받은 비밀번호는 꼭 바꿔 주세요.</p>
+  <figure><img src="img/22-password.jpg" alt="비밀번호 바꾸기" loading="lazy" style="--mw:560px"></figure>
+  <ol class="steps">
+    <li><b class="n">1</b>지금 비밀번호</li>
+    <li><b class="n">2</b>새 비밀번호 (6자 이상)</li>
+    <li><b class="n">3</b>새 비밀번호를 한 번 더</li>
+    <li><b class="n">4</b><span class="btn">바꾸기</span></li>
+  </ol>
+  <div class="warn"><b class="h">⚠ 비밀번호를 잊으셨다면</b> 담임목사님께 말씀하세요. 새 아이디를 만들어 드립니다. 비밀번호는 <b>단톡방에 올리지 마시고</b> 혼자만 아세요.</div>
+</section>
+
+<!-- 13 -->
+<section class="card" id="s13">
+  <h2><span class="no">13</span>자주 묻는 질문</h2>
+  <dl class="qa">
+    <dt>저장했는데 다른 분 화면에도 보이나요?</dt>
+    <dd>네. 저장하는 순간 서버에 올라가서, 다른 분의 컴퓨터·휴대폰에서도 바로 같은 내용이 보입니다.</dd>
+    <dt>두 사람이 동시에 입력해도 되나요?</dt>
+    <dd>됩니다. 한 분은 일반헌금, 한 분은 감사헌금처럼 나눠서 넣으셔도 섞이지 않습니다. 다만 <b>같은 헌금을 두 분이 겹쳐 넣지 않도록</b> 미리 나눠 맡으세요.</dd>
+    <dt>헌금을 건축회계에 잘못 넣었어요.</dt>
+    <dd>위 <b>재정종류</b>를 건축회계로 바꾸고 → 그 줄을 <b>✖</b>로 지운 뒤 → 재정종류를 일반회계로 돌려 다시 넣으세요.</dd>
+    <dt>같은 이름의 성도님이 두 분이에요.</dt>
+    <dd>이름 목록에 나오는 <b>ID 번호와 세대주 이름</b>을 보고 고르세요. 헷갈리면 교적 담당에게 확인해 주세요.</dd>
+    <dt>인터넷이 끊기면 어떻게 되나요?</dt>
+    <dd>인터넷이 끊긴 채로는 입력하지 마시고, 다시 연결된 뒤 넣어 주세요. 넣은 뒤에는 <b>최종입력</b> 줄과 아래 목록에서 저장이 됐는지 한 번 확인하는 습관을 들이시면 좋습니다.</dd>
+    <dt>기부금 영수증을 연습으로 뽑아 봐도 되나요?</dt>
+    <dd><b>[미리보기]는 몇 번을 눌러도 괜찮습니다.</b> [발급하고 인쇄]는 번호가 남으니 실제 발급할 때만 누르세요.</dd>
+    <dt>결산서 숫자가 디모데와 다르면요?</dt>
+    <dd>결산 화면에서 그 <b>금액을 눌러</b> 보세요. 어떤 기록들이 더해졌는지 나옵니다. 빠진 날이나 두 번 넣은 기록을 쉽게 찾을 수 있습니다. 그래도 모르겠으면 재정부장께 화면을 보여 주세요.</dd>
+    <dt>더 자세한 설명은 어디 있나요?</dt>
+    <dd>프로그램 안 메뉴 <b>📖 사용 설명서</b>에 글로 된 전체 설명이 있습니다. 새해 시작할 때 할 일(재정부장)도 거기 있습니다.</dd>
+  </dl>
+  <div class="ok"><b class="h">🙏 처음 한 주는 이렇게 연습해 보세요</b>
+    ① 로그인하고 비밀번호 바꾸기 → ② 지난 주일 헌금 몇 건을 넣어 보고 지우기 → ③ 헌금항목별합계 눌러 보기 → ④ 지난달 결산서 인쇄 미리보기 → ⑤ 주간 재정장부 만들어 보기.<br>
+    모르는 것은 재정부 간담회 때 함께 해 보겠습니다.</div>
+</section>
+
+</main>
+<a class="top" href="#intro" aria-label="맨 위로">↑</a>
+<div id="lb"><img alt=""></div>
+<script>
+(function(){
+  var lb=document.getElementById('lb'), im=lb.querySelector('img');
+  document.querySelectorAll('figure img').forEach(function(i){
+    i.addEventListener('click',function(){ im.src=i.src; lb.classList.add('on'); });
+  });
+  window.addEventListener('beforeprint',function(){ document.querySelectorAll('img[loading]').forEach(function(i){ i.loading='eager'; }); });
+  lb.addEventListener('click',function(){ lb.classList.remove('on'); });
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape') lb.classList.remove('on'); });
+})();
+</script>
+</body>
+</html>
