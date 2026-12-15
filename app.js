@@ -3289,13 +3289,14 @@
   }
 
   /* ---------- 화면 테마 (기기마다 저장) ---------- */
-  const THEMES = [['navy', '기본', '#24477a'], ['forest', '숲', '#2f6b4f'], ['wine', '와인', '#7a2f45'], ['dark', '어두운 화면', '#1c222c']];
+  const THEMES = [['navy', '기본', '#24477a'], ['forest', '숲', '#2f6b4f'], ['wine', '와인', '#7a2f45'], ['dark', '어두운 화면', '#1c222c'], ['pop', '새 디자인 A', '#1d4fb8']];
   function applyTheme(t) {
     const th = THEMES.some(x => x[0] === t) ? t : 'navy';
     document.documentElement.dataset.theme = th;
     const meta = $('meta[name=theme-color]');
     if (meta) meta.setAttribute('content', th === 'dark' ? '#151a22' : THEMES.find(x => x[0] === th)[2]);
   }
+  try { const qt = new URLSearchParams(location.search).get('theme'); if (qt) store.set('gj_theme', qt); } catch (e) { /* 무시 */ }   // ?theme=pop 으로 바로 바꿔 보기
   applyTheme(store.get('gj_theme'));
   function themeCard() {
     const cur = document.documentElement.dataset.theme || 'navy';

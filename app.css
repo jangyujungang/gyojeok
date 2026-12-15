@@ -697,3 +697,75 @@ body { background: var(--bg); color: var(--ink); }
   .list-head #printCards { grid-column: 1; }
   .list-head #addFamily { grid-column: 2; }
 }
+
+/* ====================== 새 디자인 A (pop) — 파랑·분홍·민트, 둥근 알약 단추 ======================
+   기존 디자인은 그대로 두고, 설정 → 화면 테마에서 '새 디자인 A'를 고른 기기에만 적용됩니다. */
+:root[data-theme="pop"] {
+  --primary: #1d4fb8; --primary-2: #e7eefc; --hero-a: #1d4fb8; --hero-b: #2a63d6;
+  --navy: #0e2a63; --pink: #ffb3c7; --pink-2: #ffe6ee; --mint: #1fc79a;
+  --accent: #12a77f; --accent-2: #dcf6ee; --warn: #d9772b; --warn-2: #fff1e4;
+  --bg: #f3f4f8; --card: #ffffff; --soft: #eef0f5; --card-2: #fafbfd;
+  --ink: #0e2a63; --ink-2: #44506a; --ink-3: #8a93a8; --line: #e6e9f0; --line-strong: #d3d9e6;
+  --radius: 22px;
+  --shadow: 0 2px 4px rgba(14, 42, 99, .04), 0 8px 24px rgba(14, 42, 99, .07);
+}
+:root[data-theme="pop"] body { letter-spacing: -.01em; }
+/* 위 띠: 파랑, 아래 모서리 둥글게 */
+:root[data-theme="pop"] .topbar { background: var(--primary); border-radius: 0 0 26px 26px; box-shadow: 0 6px 18px rgba(29, 79, 184, .25); }
+:root[data-theme="pop"] .topbar h1 { font-weight: 800; }
+:root[data-theme="pop"] .fin-chip, :root[data-theme="pop"] .me-chip { background: rgba(255,255,255,.16); border-color: rgba(255,255,255,.35); }
+/* 아래 탭: 흰 바탕, 고른 탭은 파란 알약 */
+:root[data-theme="pop"] .nav { background: #fff; border-top: 0; box-shadow: 0 -6px 24px rgba(14, 42, 99, .08); border-radius: 26px 26px 0 0; }
+:root[data-theme="pop"] .nav button { color: var(--ink-3); }
+:root[data-theme="pop"] .nav button.on { color: var(--primary); }
+:root[data-theme="pop"] .nav button.on::after { display: none; }
+:root[data-theme="pop"] .nav button.on svg.i { background: var(--primary-2); border-radius: 99px; padding: 4px 14px; width: 58px; height: 34px; box-sizing: border-box; }
+/* 카드 */
+:root[data-theme="pop"] .card { border-radius: var(--radius); }
+/* 단추: 알약 모양 */
+:root[data-theme="pop"] .btn { border-radius: 99px; border-width: 0; background: var(--soft); }
+:root[data-theme="pop"] .btn.primary { background: var(--primary); color: #fff; box-shadow: 0 6px 14px rgba(29, 79, 184, .25); }
+:root[data-theme="pop"] .btn.accent { background: var(--mint); color: #fff; box-shadow: 0 6px 14px rgba(31, 199, 154, .25); }
+:root[data-theme="pop"] .btn.soft { background: var(--pink-2); color: #c2335f; }
+:root[data-theme="pop"] .btn.danger { background: var(--danger-2); }
+:root[data-theme="pop"] .btn:not(.primary):not(.accent):not(.soft):not(.danger) { background: #fff; border: 1.5px solid var(--line-strong); color: var(--navy); }
+:root[data-theme="pop"] .list-head .btn, :root[data-theme="pop"] .members-hint .btn-row > .btn { border-radius: 99px; }
+/* 검색·고르기 칸: 회색 알약 */
+:root[data-theme="pop"] .search input { border: 0; background: #fff; border-radius: 99px; box-shadow: var(--shadow); }
+:root[data-theme="pop"] .search input:focus { box-shadow: 0 0 0 2px var(--primary), var(--shadow); }
+:root[data-theme="pop"] .home-search input { border: 0; }
+:root[data-theme="pop"] .filters select { border: 0; background-color: #fff; border-radius: 99px; padding: 0 16px; box-shadow: 0 1px 2px rgba(14,42,99,.05), 0 3px 10px rgba(14,42,99,.05); }
+:root[data-theme="pop"] .filters select.set { background-color: var(--primary); color: #fff; }
+:root[data-theme="pop"] .chip { border: 0; background: #fff; box-shadow: 0 1px 2px rgba(14,42,99,.06); }
+:root[data-theme="pop"] .chip.on { background: var(--primary); color: #fff; }
+/* 오늘 화면 머리: 분홍 블록 */
+:root[data-theme="pop"] .today-hero { background: var(--pink); color: var(--navy); position: relative; overflow: hidden; }
+:root[data-theme="pop"] .today-hero::after { content: ""; position: absolute; right: -40px; top: -40px; width: 150px; height: 150px; border-radius: 50%; background: rgba(255,255,255,.28); pointer-events: none; }
+:root[data-theme="pop"] .th-stats button { background: #fff; color: var(--navy); box-shadow: 0 2px 8px rgba(14,42,99,.08); }
+:root[data-theme="pop"] .th-stats button:nth-child(1) b { color: var(--primary); }
+:root[data-theme="pop"] .th-stats button:nth-child(2) b { color: var(--accent); }
+:root[data-theme="pop"] .th-stats button:nth-child(3) b { color: #c2335f; }
+:root[data-theme="pop"] .th-stats span { opacity: 1; color: var(--ink-2); }
+/* 교인 숫자 칸: 색 블록 */
+:root[data-theme="pop"] .mh-stats button { background: var(--primary); color: #fff; border-radius: 18px; }
+:root[data-theme="pop"] .mh-stats button:nth-child(2) { background: var(--navy); }
+:root[data-theme="pop"] .mh-stats button.new { background: var(--mint); color: #fff; }
+:root[data-theme="pop"] .mh-stats button.absent { background: var(--pink); color: var(--navy); }
+:root[data-theme="pop"] .mh-stats span { color: inherit; opacity: .9; }
+/* 달력 */
+:root[data-theme="pop"] .cal-day.sel { background: var(--primary); border-radius: 16px; box-shadow: 0 6px 14px rgba(29,79,184,.25); }
+:root[data-theme="pop"] .cal-day.today .n { background: var(--pink-2); color: #c2335f; }
+:root[data-theme="pop"] .cal-dow.sat, :root[data-theme="pop"] .cal-day.sat .n { color: var(--primary); }
+:root[data-theme="pop"] .cal-dow.sun, :root[data-theme="pop"] .cal-day.sun .n { color: #e0457b; }
+/* 이름 동그라미·꼬리표 */
+:root[data-theme="pop"] .avatar { background: var(--primary-2); color: var(--primary); }
+:root[data-theme="pop"] .avatar.f { background: var(--pink-2); color: #c2335f; }
+:root[data-theme="pop"] .badge { background: var(--primary-2); color: var(--primary); }
+:root[data-theme="pop"] .ch-badge { background: var(--pink-2); color: #c2335f; }
+:root[data-theme="pop"] .ch-card .vtime { color: #c2335f; }
+:root[data-theme="pop"] .vcard .vtime { color: var(--primary); }
+/* 소제목 앞 작은 막대 */
+:root[data-theme="pop"] h2.sec { font-weight: 800; }
+:root[data-theme="pop"] .theme-btn.on { border-color: var(--primary); background: var(--primary-2); }
+:root[data-theme="pop"] .sheet-head { background: var(--card); }
+:root[data-theme="pop"] .cal-day.sel .n { background: none; color: #fff !important; }
