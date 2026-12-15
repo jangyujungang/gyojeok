@@ -962,3 +962,19 @@ main > :last-child { margin-bottom: 0; }
 .th-dow { display: inline; margin: 0 0 0 10px; font-size: 1.05rem; vertical-align: .35em; }
 .th-stats { margin-top: 14px; }
 @media (max-width: 480px) { .th-date { font-size: 2.2rem; } }
+
+/* 산뜻·하늘: 모서리를 햇살처럼 덜 둥글게 (박스 12px, 단추·칸 10px) */
+:root:is([data-theme="pop"], [data-theme="sky"]) { --radius: 12px; }
+:root:is([data-theme="pop"], [data-theme="sky"]) .card { border-radius: 12px; }
+:root:is([data-theme="pop"], [data-theme="sky"]) .btn,
+:root:is([data-theme="pop"], [data-theme="sky"]) .list-head .btn,
+:root:is([data-theme="pop"], [data-theme="sky"]) .members-hint .btn-row > .btn { border-radius: 10px; }
+:root:is([data-theme="pop"], [data-theme="sky"]) .search input { border-radius: 12px; }
+:root:is([data-theme="pop"], [data-theme="sky"]) .filters select { border-radius: 10px; }
+:root:is([data-theme="pop"], [data-theme="sky"]) .mh-stats button { border-radius: 12px; }
+:root:is([data-theme="pop"], [data-theme="sky"]) .th-stats button { border-radius: 12px; }
+:root:is([data-theme="pop"], [data-theme="sky"]) .cal-day.sel { border-radius: 10px; }
+:root:is([data-theme="pop"], [data-theme="sky"]) .sec-toggle { border-radius: 12px; }
+:root:is([data-theme="pop"], [data-theme="sky"]) .style-btn, :root:is([data-theme="pop"], [data-theme="sky"]) .theme-btn { border-radius: 12px; }
+:root[data-theme="pop"] .nav button.on svg.i { border-radius: 10px; }
+:root[data-theme="pop"] .today-hero::after { display: none; }
