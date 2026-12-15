@@ -679,3 +679,20 @@ body { background: var(--bg); color: var(--ink); }
 .birth-line .input { flex: 1; min-width: 0; }
 .birth-line .lunar { display: flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 14px; font-weight: 600; margin: 0; }
 .birth-line .lunar input { width: 18px; height: 18px; margin: 0; }
+
+/* 교인 탭: 교인카드·가족 등록 / 전체 명단·교적 정리 — 위 고르기 칸과 같은 간격, 얇고 길게 */
+.list-head { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 8px; align-items: center; }
+.list-head .summary { grid-column: 1 / 3; padding-left: 4px; }
+.list-head .summary:empty { min-height: 0; }
+.list-head #printCards { grid-column: 3; }
+.list-head #addFamily { grid-column: 4; }
+.list-head .btn, .members-hint .btn-row > .btn { min-height: 42px; height: 42px; padding: 0 12px; border-radius: 12px; font-size: .95rem; width: 100%; min-width: 0; }
+.members-hint .btn-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.list-head .btn svg, .members-hint .btn-row > .btn svg { width: 18px; height: 18px; }
+@media (max-width: 560px) {
+  .list-head { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .list-head .summary { grid-column: 1 / -1; }
+  .list-head .summary:empty { display: none; }
+  .list-head #printCards { grid-column: 1; }
+  .list-head #addFamily { grid-column: 2; }
+}
