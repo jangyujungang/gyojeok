@@ -153,6 +153,7 @@
     visitTypes: '가정심방,대심방,병원심방,상담,전화심방,새가족심방',
     mokjangSheet: '',
     attendSheet: '',
+    mokAttSheet: '', mokLinks: '',
     calendarUrl: '', calendarPush: '1'
   };
   const INACTIVE = ['이탈', '전출', '별세'];
@@ -189,7 +190,7 @@
       if (DEMO) return Demo.call(action, payload);
       if (FIRE) {
         try {
-          return await window.GyojeokFB.call(action, action === 'mokjangPull' || action === 'attendPull' ? { settings: S.settings } : payload);
+          return await window.GyojeokFB.call(action, ['mokjangPull', 'attendPull', 'mokAttPull'].includes(action) ? { settings: S.settings } : payload);
         } catch (e) {
           if (e && e.auth) { logout(true); throw new Error('다시 로그인해 주세요.'); }
           throw e;
@@ -319,6 +320,16 @@
             members: ms.map((m, i) => ({ id: 'K' + i, name: m.name, group: i === 2 ? '1목장' : i === 12 ? '2목장' : m.group, phone: m.phone, status: '' }))
               .filter((x, i) => i !== 7)
               .concat([{ id: 'KX', name: '편성만있음', group: '새가족목장', phone: '', status: '' }, { id: 'KY', name: ms[7].name, group: ms[7].group, removed: '2026-11-01', reason: '이사 · 부산으로 이주' }]) };
+        }
+        case 'mokAttPull': {
+          // 데모용 가상 목장 출석: 최근 8주. 2번째 분은 계속 결석, 3목장은 지난주 체크 안 함
+          const d = await this.call('mokjangPull'), sun = i => { const x = new Date(today() + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - x.getUTCDay() - i * 7); return x.toISOString().slice(0, 10); };
+          const att = [], reps = [];
+          for (let w = 0; w < 8; w++) {
+            d.members.filter(x => !x.removed && !(w === 0 && x.group === '3목장')).forEach((x, i) => att.push({ w: sun(w), mk: x.group, id: x.id, here: i !== 1 && (w + i) % 5 !== 0 }));
+            d.groups.forEach((g, i) => { if ((w + i) % 4) reps.push({ w: sun(w), mk: g.name, rest: w === 3, ids: w === 3 ? [] : d.members.filter((x, n) => x.group === g.name && (n + w) % 3).map(x => x.id) }); });
+          }
+          return { at: '데모', groups: d.groups, members: d.members, att, reps };
         }
         case 'attendPull': {
           // 데모용 가상 출석: 앞쪽 몇 분만 주일마다 출석, 한 건은 교적에 없는 이름
@@ -1020,7 +1031,9 @@
           ${v.prayer ? `<div class="prayer">${esc(v.prayer)}</div>` : ''}
         </div>`).join('') : `<div class="card empty"><b>심방 기록이 없습니다</b>‘심방 잡기’로 약속을 잡아 보세요.</div>`}
       </div>
+      ${mokAttHtml(m)}
       ${attendHtml(m)}`;
+    $('[data-mokattload]', el)?.addEventListener('click', async () => { try { await loadMokAtt(); toast('목장 출석을 불러왔습니다'); } catch (e) {} fillMember(el, id); });
     $('[data-attload]', el)?.addEventListener('click', async () => { try { await loadAttend(); toast(attendSummary()); } catch (e) {} fillMember(el, id); });
     $('[data-fam]', el)?.addEventListener('click', () => openFamilyForm(m.householdId));
     $('[data-cardprint]', el)?.addEventListener('click', () => openCardPrint([m.householdId], `${m.name} 가정 교인카드`));
@@ -2308,6 +2321,162 @@
         : `<div class="card empty slim"><b>교인 앱 출석 기록이 없습니다</b>교인 앱을 쓰지 않거나 QR을 찍지 않으셨을 수 있습니다.</div>`}`;
   }
 
+  /* ====================== 목장 출석 (목장 관리 시트, 읽기만) ======================
+   * 처음 한 번 목장원 ID ↔ 교적 교인을 짝지어 settings.mokLinks 에 두고, 그다음부터는 이름이 아니라 ID 로만 봄.
+   *  - 자동으로 잇는 것은 이름과 휴대폰(뒤 8자리)이 모두 같고 한 분뿐일 때만. 나머지는 담임목사가 확인.
+   *  - 값이 '' 이면 '연결 안 함'으로 정한 분.
+   *  - 목자가 체크하지 않은 주는 결석이 아니라 '기록 없음'.
+   */
+  const MOK_WEEKS = 8, MOK_ABS = 3;
+  const mokSun = i => { const d = new Date(today() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - d.getUTCDay() - i * 7); return d.toISOString().slice(0, 10); };
+  const mokLinks = () => { try { return JSON.parse(S.settings.mokLinks || '{}') || {}; } catch (e) { return {}; } };
+  const mokName = n => String(n || '').normalize('NFC').replace(/\s+/g, '');
+  const mokTail = p => { const d = digits(p); return d.length >= 8 ? d.slice(-8) : ''; };
+  const mokG = g => { const t = String(g || '').trim(); return t ? t.replace(/\s*목장$/, '') + '목장' : ''; };
+  let mokMemo = null;
+  function mokAttIndex() {
+    const a = S.mokAtt, raw = S.settings.mokLinks || '';
+    if (!a) return null;
+    if (mokMemo && mokMemo.a === a && mokMemo.raw === raw) return mokMemo.r;
+    const rows = new Map(), rec = new Set(), meet = new Map(), roster = new Map(a.members.map(x => [x.id, x])), byMember = new Map();
+    a.att.forEach(r => { rows.set(r.id + '|' + r.w, r); if (r.here) rec.add(r.w + '|' + r.mk); });
+    a.reps.forEach(r => meet.set(r.w + '|' + r.mk, r));
+    Object.entries(mokLinks()).forEach(([k, id]) => { if (id) (byMember.get(id) || byMember.set(id, []).get(id)).push(k); });
+    mokMemo = { a, raw, r: { rows, rec, meet, roster, byMember } };
+    return mokMemo.r;
+  }
+  // true 출석 · false 결석 · null 기록 없음
+  function mokHere(ix, k, w) {
+    const r = ix.rows.get(k + '|' + w), x = ix.roster.get(k);
+    if (r) return r.here ? true : ix.rec.has(w + '|' + r.mk) ? false : null;
+    return x && !mokRemoved(x) && !(x.since && w < x.since.slice(0, 10)) && ix.rec.has(w + '|' + x.group) ? false : null;
+  }
+  function mokMeet(ix, k, w) {
+    const x = ix.roster.get(k), g = (ix.rows.get(k + '|' + w) || {}).mk || (x && x.group), r = ix.meet.get(w + '|' + g);
+    if (!r || r.rest || !r.ids.length) return null;
+    return r.ids.includes(k) ? true : x && x.since && w < x.since.slice(0, 10) ? null : false;
+  }
+  function mokOf(m) {
+    const ix = mokAttIndex(), ks = ix && ix.byMember.get(m.id);
+    if (!ks) return null;
+    const any = f => { const v = ks.map(f); return v.includes(true) ? true : v.includes(false) ? false : null; };
+    const weeks = Array.from({ length: 26 }, (_, i) => { const w = mokSun(i); return { w, here: any(k => mokHere(ix, k, w)), meet: any(k => mokMeet(ix, k, w)) }; });
+    let abs = 0;
+    for (const x of weeks) { if (x.here) break; if (x.here === false) abs++; }
+    return { weeks, abs, last: (weeks.find(x => x.here) || {}).w || '' };
+  }
+  /* 아직 짝짓지 못한 목장원을 가름 */
+  function mokMatch() {
+    const links = mokLinks(), taken = new Set(Object.values(links).filter(Boolean)), byName = new Map();
+    S.members.forEach(m => { if (!INACTIVE.includes(m.status)) { const k = mokName(m.name); (byName.get(k) || byName.set(k, []).get(k)).push(m); } });
+    const r = { auto: [], one: [], many: [], none: [], linked: 0, noId: 0 };
+    const act = S.mokAtt.members.filter(x => !mokRemoved(x)), cnt = {};
+    act.forEach(x => { const k = mokName(x.name) + mokTail(x.phone); cnt[k] = (cnt[k] || 0) + 1; });
+    act.forEach(x => {
+      if (!x.id) { r.noId++; return; }
+      if (x.id in links && (!links[x.id] || mem(links[x.id]))) { if (links[x.id]) r.linked++; return; }
+      const c = (byName.get(mokName(x.name)) || []).filter(m => !taken.has(m.id)), t = mokTail(x.phone);
+      const same = t ? c.filter(m => mokTail(m.phone) === t) : [];
+      if (same.length === 1 && cnt[mokName(x.name) + t] === 1) r.auto.push({ x, m: same[0] });
+      else if (!c.length) r.none.push({ x, c });
+      else if (c.length === 1 && act.filter(y => mokName(y.name) === mokName(x.name)).length === 1) r.one.push({ x, m: c[0] });
+      else r.many.push({ x, c });
+    });
+    return r;
+  }
+  async function mokSaveLinks(add) {
+    const links = { ...mokLinks(), ...add };
+    const saved = await run(() => API.call('saveSettings', { settings: { mokLinks: JSON.stringify(links) } }));
+    S.settings = { ...DEFAULT_SETTINGS, ...saved };
+  }
+  async function loadMokAtt() {
+    S.mokAtt = await run(() => API.call('mokAttPull'));
+    const auto = mokMatch().auto;
+    if (auto.length) await mokSaveLinks(Object.fromEntries(auto.map(p => [p.x.id, p.m.id])));
+    return auto.length;
+  }
+  // 지난 주일·지난주 모임에 아직 체크하지 않은 목장
+  function mokMissing() {
+    const ix = mokAttIndex(), w = mokSun(0), gs = S.mokAtt.groups.map(g => g.name).filter(g => g !== 'VIP' && S.mokAtt.members.some(x => x.group === g && !mokRemoved(x)));
+    return { w, n: gs.length, att: gs.filter(g => !ix.rec.has(w + '|' + g)), meet: gs.filter(g => !ix.meet.has(w + '|' + g)) };
+  }
+  function mokAttPanel() {
+    if (!S.mokAtt) return '';
+    const p = mokMatch(), q = mokMissing(), todo = p.one.length + p.many.length + p.none.length;
+    const line = (t, miss) => `<div><b>${t}</b> ${q.n - miss.length} / ${q.n} 목장 체크${miss.length ? `<br><span class="muted">아직: ${esc(miss.map(mokG).join(', '))}</span>` : ' ✔'}</div>`;
+    const abs = S.members.filter(m => !INACTIVE.includes(m.status) && (mokOf(m) || { abs: 0 }).abs >= MOK_ABS).length;
+    return `<div class="mokatt">${line(`${attDate(q.w)} 주일 출석`, q.att)}${line('그 주 목장 모임', q.meet)}
+      <button type="button" class="btn soft block" data-mokabs>${icon('users')} ${MOK_ABS}주 이상 연속 결석 ${abs}명 보기</button>
+      <button type="button" class="btn ${todo ? 'primary' : 'soft'} block" data-moklink>${icon('check')} 교인 짝짓기 · 연결 ${p.linked}명${todo ? ` · 확인할 분 ${todo}명` : ''}</button>
+      ${p.noId ? `<div class="muted">목장 편성 시트에 ID가 없는 ${p.noId}명은 이을 수 없습니다.</div>` : ''}</div>`;
+  }
+  const mokAttLoadBtn = `<button class="btn soft sm" data-mokattload>${icon('refresh')} 목장 출석 불러오기</button>`;
+  function mokAttHtml(m) {
+    if (!S.mokAtt) return S.settings.mokAttSheet && isAdmin() ? `<h2 class="sec">${icon('check')} 목장 출석</h2><div class="card empty slim">${mokAttLoadBtn}</div>` : '';
+    const o = mokOf(m);
+    if (!o) return `<h2 class="sec">${icon('check')} 목장 출석</h2><div class="card empty slim"><b>목장 명단과 이어지지 않은 분입니다</b>설정 → 목장 출석 → 교인 짝짓기에서 이을 수 있습니다.</div>`;
+    const ws = o.weeks.slice(0, MOK_WEEKS).reverse(), dot = (v, t) => `<i class="${v ? 'y' : v === false ? 'n' : ''}" role="img" aria-label="${v ? t : v === false ? '결석' : '기록 없음'}">${v ? '✓' : v === false ? '✕' : '–'}</i>`;
+    const c = k => { const r = ws.filter(x => x[k] !== null); return `${r.filter(x => x[k]).length}/${r.length}`; };
+    return `<h2 class="sec">${icon('check')} 목장 출석 ${o.abs >= 2 ? `<span class="badge orange">${o.abs}주 연속 결석</span>` : ''}</h2>
+      <div class="card mok-dots"><div class="md-row"><span></span>${ws.map(x => `<small>${+x.w.slice(5, 7)}/${+x.w.slice(8)}</small>`).join('')}</div>
+        <div class="md-row"><span>주일<small>${c('here')}</small></span>${ws.map(x => dot(x.here, '출석')).join('')}</div>
+        <div class="md-row"><span>모임<small>${c('meet')}</small></span>${ws.map(x => dot(x.meet, '참석')).join('')}</div>
+        <div class="muted md-note">– 는 목자가 체크하지 않았거나 모임을 쉰 주입니다</div></div>`;
+  }
+  function openMokLink() {
+    const pick = new Set(); let find = '', q = '', first = true;
+    openSheet({
+      title: '교인 짝짓기', body: '<div data-box></div>',
+      onMount: el => {
+        const box = $('[data-box]', el), t4 = p => digits(p).slice(-4) || '번호 없음';
+        const who = x => `<b>${esc(x.name)}</b> <span class="muted">${esc([mokG(x.group), t4(x.phone)].filter(Boolean).join(' · ')) || '목장 없음'}</span>`;
+        const cand = (x, m) => `<button type="button" class="btn sm soft" data-to="${esc(m.id)}" data-k="${esc(x.id)}">${esc(m.name)} · ${esc([mokG(m.group) || '목장 없음', m.office, m.birth ? m.birth.slice(0, 4) + '년생' : '', t4(m.phone)].filter(Boolean).join(' · '))}</button>`;
+        const save = async (o, msg) => { try { await mokSaveLinks(o); } catch (e) { return; } find = ''; q = ''; toast(msg); draw(); };
+        const hits = () => { const k = mokName(q); return k ? S.members.filter(m => !INACTIVE.includes(m.status) && mokName(m.name).includes(k)).slice(0, 8) : []; };
+        const pickRow = ({ x, c }) => `<div class="ml-row"><div>${who(x)}</div>${c.map(m => cand(x, m)).join('')}
+          ${find === x.id ? `<input class="input" data-find placeholder="교적에서 이름 찾기" value="${esc(q)}"><div data-hits>${hits().map(m => cand(x, m)).join('')}</div>` : ''}
+          <div class="ml-act"><button type="button" class="btn sm" data-search="${esc(x.id)}">직접 찾기</button><button type="button" class="btn sm" data-skip="${esc(x.id)}">연결 안 함</button></div></div>`;
+        const draw = () => {
+          const p = mokMatch(), links = mokLinks();
+          // 번호를 견줄 수 없지만 목장까지 같은 분은 미리 골라 둠. 번호가 서로 다른 분은 고르지 않음
+          if (first) { p.one.forEach(({ x, m }) => { if (!(mokTail(x.phone) && mokTail(m.phone)) && m.group && mokG(m.group) === mokG(x.group)) pick.add(x.id); }); first = false; }
+          const sec = (t, n, tip, h) => n ? `<h2 class="sec">${t} <span class="count">${n}명</span></h2><p class="muted ml-tip">${tip}</p><div class="card ml">${h}</div>` : '';
+          const done = S.mokAtt.members.filter(x => x.id && x.id in links);
+          box.innerHTML = `<div class="notice" style="background:var(--accent-2);color:var(--accent)">연결된 분 ${p.linked}명. 이름과 휴대폰이 모두 같은 분은 자동으로 이었습니다.</div>
+            ${sec('이름만 같은 분', p.one.length, '왼쪽을 켠 분만 이어집니다. 번호가 다른 분은 같은 분인지 꼭 봐 주세요.', p.one.map(({ x, m }) => { const d = mokTail(x.phone) && mokTail(m.phone); return `<label class="clean-row ${pick.has(x.id) ? 'sel' : ''}"><input type="checkbox" data-one="${esc(x.id)}" ${pick.has(x.id) ? 'checked' : ''}><span class="cr-main"><b>${esc(x.name)}</b> ${d ? '<span class="badge orange">번호 다름</span>' : ''}
+              <span class="ml-two">목장앱: ${esc(mokG(x.group))} · ${t4(x.phone)}<br>교적: ${esc([mokG(m.group) || '목장 없음', m.office, m.birth ? m.birth.slice(0, 4) + '년생' : ''].filter(Boolean).join(' · '))} · ${t4(m.phone)}</span></span></label>`; }).join('') + `<div class="ml-row"><button type="button" class="btn primary block" data-join><span>고른 분 <span data-n>${pick.size}</span>명 잇기</span></button></div>`)}
+            ${sec('같은 이름이 여럿인 분', p.many.length, '맞는 분을 눌러 주세요.', p.many.map(pickRow).join(''))}
+            ${sec('교적에 없는 이름', p.none.length, '이름이 다르게 적혔으면 직접 찾아 이어 주세요. 교적에 없는 분은 그대로 두셔도 됩니다.', p.none.map(pickRow).join(''))}
+            ${!p.one.length && !p.many.length && !p.none.length ? '<div class="card empty slim"><b>확인할 분이 없습니다</b></div>' : ''}
+            ${done.length ? `<details class="card-report"><summary>정해 둔 분 보기 · 고치기 (${done.length}명)</summary><div class="ml">${done.map(x => { const m = links[x.id] && mem(links[x.id]); return `<div class="ml-done"><span>${who(x)}<br><span class="muted">${m ? '→ ' + esc([m.name, mokG(m.group), t4(m.phone)].filter(Boolean).join(' · ')) : '연결 안 함'}</span></span><button type="button" class="btn sm" data-undo="${esc(x.id)}">다시 정하기</button></div>`; }).join('')}</div></details>` : ''}<div style="height:60px"></div>`;
+        };
+        box.addEventListener('change', e => { const k = e.target.dataset.one; if (!k) return; e.target.checked ? pick.add(k) : pick.delete(k); e.target.closest('.clean-row').classList.toggle('sel', e.target.checked); $('[data-n]', box).textContent = pick.size; });
+        box.addEventListener('input', e => { if (!e.target.matches('[data-find]')) return; q = e.target.value; const x = S.mokAtt.members.find(y => y.id === find); $('[data-hits]', box).innerHTML = hits().map(m => cand(x, m)).join('') || (q ? '<span class="muted">찾는 분이 없습니다</span>' : ''); });
+        box.addEventListener('click', e => {
+          const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+          if ('join' in d) { const o = Object.fromEntries(mokMatch().one.filter(p => pick.has(p.x.id)).map(p => [p.x.id, p.m.id])); if (!Object.keys(o).length) { toast('이을 분을 골라 주세요'); return; } pick.clear(); save(o, `${Object.keys(o).length}명을 이었습니다`); }
+          else if (d.to) save({ [d.k]: d.to }, '이었습니다');
+          else if (d.skip) save({ [d.skip]: '' }, '연결하지 않기로 했습니다');
+          else if (d.search) { find = find === d.search ? '' : d.search; q = ''; draw(); $('[data-find]', box)?.focus(); }
+          else if (d.undo) openMokRelink(d.undo, draw);
+        });
+        draw();
+      }
+    });
+  }
+  // 이미 정한 짝을 바꾸기: 이름으로 찾아 다시 고르거나 연결 안 함
+  function openMokRelink(k, after) {
+    const x = S.mokAtt.members.find(y => y.id === k);
+    openSheet({
+      title: `${x.name} 다시 정하기`, body: `<div class="card ml"><div class="ml-row"><input class="input" data-q placeholder="교적에서 이름 찾기" value="${esc(x.name)}"><div data-hits></div><button type="button" class="btn sm" data-to="">연결 안 함</button></div></div>`,
+      onMount: el => {
+        const show = () => { const n = mokName($('[data-q]', el).value); $('[data-hits]', el).innerHTML = (n ? S.members.filter(m => !INACTIVE.includes(m.status) && mokName(m.name).includes(n)).slice(0, 10) : []).map(m => `<button type="button" class="btn sm soft" data-to="${esc(m.id)}">${esc([m.name, mokG(m.group) || '목장 없음', m.office, m.birth ? m.birth.slice(0, 4) + '년생' : '', digits(m.phone).slice(-4) || '번호 없음'].filter(Boolean).join(' · '))}</button>`).join('') || '<span class="muted">찾는 분이 없습니다</span>'; };
+        $('[data-q]', el).addEventListener('input', show); show();
+        el.addEventListener('click', async e => { const b = e.target.closest('[data-to]'); if (!b) return; try { await mokSaveLinks({ [k]: b.dataset.to }); } catch (err) { return; } toast('바꾸었습니다'); closeSheet(); after(); });
+      }
+    });
+  }
+
   /* ====================== 교적 정리 (허수·이탈 교인 정리) ====================== */
   function cleanRules() {
     const y = new Date().getFullYear();
@@ -2336,6 +2505,7 @@
         const since = attendSince();
         return [['noattend', `앱 출석 없음(${ATTEND_WEEKS}주)`, m => !(attendOf(m) || []).some(r => r.date >= since)]];
       })() : (S.settings.attendSheet && isAdmin() ? [['attload', '교인 앱 출석 비교', () => false]] : [])),
+      ...(S.mokAtt ? [['mokabs', `목장 출석 ${MOK_ABS}주 연속 결석`, m => (mokOf(m) || { abs: 0 }).abs >= MOK_ABS]] : []),
       ['inactive', '정리된 교인', null]
     ];
   }
@@ -2393,6 +2563,7 @@
             const why = rule === 'mokout' && S.mokOut && S.mokOut.get(m.id);
             const last = rule === 'noattend' ? (attendOf(m) || [])[0] : null;
             const info = why ? `목장 앱에서 뺌: ${why.reason || '사유 없음'}${why.removed ? ' (' + why.removed + ')' : ''}`
+              : rule === 'mokabs' ? (o => `${o.abs}주 연속 결석 · ${o.last ? '마지막 출석 ' + attDate(o.last) : '6개월간 출석 없음'}${m.group ? ' · ' + m.group : ''}`)(mokOf(m) || { abs: 0 })
               : rule === 'noattend' ? `${[m.group, m.office].filter(Boolean).join(' · ')}${m.group || m.office ? ' · ' : ''}${last ? '마지막 앱 출석 ' + fmtDate(last.date) : '앱 출석 기록 없음'}`
               : [m.office, [m.district, m.group].filter(Boolean).join('·'), m.phone || (h && h.homePhone) || '연락처 없음'].filter(Boolean).join(' · ');
             return `<label class="clean-row ${sel.has(m.id) ? 'sel' : ''}">
@@ -2832,6 +3003,13 @@
         <div class="tip">끄려면 주소를 지우고 저장하세요. 중계 만드는 법은 저장소의 <b>docs/교회캘린더-연동-안내.md</b>에 있습니다.</div>
       </div>` : ''}
       ${FIRE || DEMO ? `<div class="card fieldset" style="margin-bottom:16px">
+        <div class="legend">${icon('check')} 목장 출석</div>
+        <div>목자들이 체크한 <b>주일 출석</b>과 <b>목장 모임</b>을 읽어 교인 화면에 보여 주고, 연속으로 결석하신 분을 찾습니다. 시트는 읽기만 합니다.</div>
+        <div class="field"><label>목장 관리 시트 주소</label><input class="input" data-mokatturl value="${esc(s.mokAttSheet || '')}" placeholder="https://docs.google.com/spreadsheets/d/…"></div>
+        <button class="btn soft block" data-mokatt>${icon('refresh')} 목장 출석 불러오기</button>
+        <div data-mokattmsg>${mokAttPanel()}</div>
+      </div>
+      <div class="card fieldset" style="margin-bottom:16px">
         <div class="legend">${icon('check')} 교인 앱 출석</div>
         <div>교인 앱의 QR 출석 기록(구글 시트)을 읽어, 교인 화면에 <b>최근 출석</b>을 보여 주고 교적 정리에 <b>‘앱 출석 없음’</b>을 띄웁니다. 시트는 읽기만 하고, 기록이 없어도 교적부는 그대로 쓰입니다.</div>
         <div class="field"><label>출석 시트 주소</label><input class="input" data-atturl value="${esc(s.attendSheet || '')}" placeholder="https://docs.google.com/spreadsheets/d/…"></div>
@@ -3097,6 +3275,21 @@
         CH.months = {}; chRefresh(true);
       } catch (e) { box.innerHTML = `<div class="notice">${esc(e.message || e)}</div>`; }
     });
+    $('[data-mokatt]', v)?.addEventListener('click', async () => {
+      const url = $('[data-mokatturl]', v).value.trim(), box = $('[data-mokattmsg]', v);
+      if (!url && !DEMO) { toast('목장 관리 시트 주소를 넣어 주세요'); $('[data-mokatturl]', v).focus(); return; }
+      if (!S.settings.mokjangSheet && !DEMO) { box.innerHTML = '<div class="notice">먼저 위의 <b>목장 앱 연동</b>에 목장 편성 시트 주소를 넣고 한 번 눌러 주세요.</div>'; return; }
+      try {
+        if (url !== (S.settings.mokAttSheet || '')) {
+          const saved = await run(() => API.call('saveSettings', { settings: { mokAttSheet: url } }));
+          S.settings = { ...DEFAULT_SETTINGS, ...saved };
+        }
+        await loadMokAtt();
+      } catch (e) { box.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
+      box.innerHTML = mokAttPanel();
+      toast('목장 출석을 불러왔습니다');
+    });
+    $('[data-mokattmsg]', v)?.addEventListener('click', e => { if (e.target.closest('[data-moklink]')) openMokLink(); else if (e.target.closest('[data-mokabs]')) openCleanup('mokabs'); });
     $('[data-att]', v)?.addEventListener('click', async () => {
       const url = $('[data-atturl]', v).value.trim();
       const box = $('[data-attmsg]', v);

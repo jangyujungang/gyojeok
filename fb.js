@@ -1109,7 +1109,37 @@
       title: meta.properties.title,
       at: now(),
       groups: table(0).map(r => ({ order: r['순서'] || '', name: r['목장'] || '', leader: r['목자'] || '' })).filter(g => g.name),
-      members: table(1).map(r => ({ id: r['ID'] || '', name: r['이름'] || '', group: r['목장'] || '', kind: r['구분'] || '', phone: r['연락처'] || '', status: r['상태'] || '', removed: r['삭제일'] || '', reason: [r['삭제사유'], r['삭제메모']].filter(Boolean).join(' · ') })).filter(x => x.name)
+      members: table(1).map(r => ({ id: r['ID'] || '', name: r['이름'] || '', group: r['목장'] || '', kind: r['구분'] || '', phone: r['연락처'] || '', status: r['상태'] || '', since: r['등록일'] || '', removed: r['삭제일'] || '', reason: [r['삭제사유'], r['삭제메모']].filter(Boolean).join(' · ') })).filter(x => x.name)
+    };
+  }
+
+  /* ---------- 목장 관리 앱의 '출석'·'모임보고' 탭 읽기 (읽기만) ----------
+   * 목장원 ID 로 적힌 기록을 그대로 돌려줌. 돌봄 기록·결석 사유·기도제목은 가져오지 않음.
+   */
+  async function mokAttPull(settings) {
+    const raw = String(settings.mokAttSheet || ''), m = raw.match(/\/d\/([a-zA-Z0-9_-]{20,})/), id = m ? m[1] : raw.trim();
+    if (!id) throw new Error('설정에서 목장 관리 시트 주소를 먼저 넣어 주세요.');
+    const roster = await mokjangPull(settings);
+    const token = await sheetsAccess();
+    const q = ['출석', '모임보고'].map(t => 'ranges=' + encodeURIComponent(t)).join('&');
+    const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id)}/values:batchGet?${q}&valueRenderOption=FORMATTED_VALUE`, { headers: { Authorization: 'Bearer ' + token } });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 404) throw new Error('목장 관리 시트를 찾을 수 없습니다. 주소를 확인해 주세요.');
+      if (res.status === 403) throw new Error('이 구글 계정으로는 목장 관리 시트를 볼 수 없습니다.');
+      if (/parse range/i.test(JSON.stringify(j))) throw new Error('이 시트에는 ‘출석’·‘모임보고’ 탭이 없습니다. 목장 편성 시트가 아니라 목장 관리 시트 주소인지 확인해 주세요.');
+      throw new Error('목장 관리 시트를 읽지 못했습니다: ' + ((j.error && j.error.message) || res.status));
+    }
+    const table = (i, ...need) => {
+      const v = (j.valueRanges[i] && j.valueRanges[i].values) || [], h = (v[0] || []).map(x => String(x).trim());
+      if (need.some(k => !h.includes(k))) throw new Error('목장 관리 시트의 칸 제목이 다릅니다. 목장 관리 시트 주소가 맞는지 확인해 주세요.');
+      return v.slice(1).map(row => k => { const x = row[h.indexOf(k)]; return x == null ? '' : String(x).trim(); });
+    };
+    const since = new Date(Date.now() - 190 * 864e5).toISOString().slice(0, 10);
+    return {
+      at: now(), groups: roster.groups, members: roster.members,
+      att: table(0, '주일', '목장', '목원ID', '출석').map(g => ({ w: g('주일'), mk: g('목장'), id: g('목원ID'), here: /^true$/i.test(g('출석')) })).filter(x => x.id && x.w >= since),
+      reps: table(1, '주일', '목장', '모임', '참석자').map(g => ({ w: g('주일'), mk: g('목장'), rest: g('모임') === '쉼', ids: g('참석자').split(',').map(x => x.trim()).filter(Boolean) })).filter(x => x.mk && x.w >= since)
     };
   }
 
@@ -1222,6 +1252,7 @@
       case 'saveUser': return saveUser(p.user || {});
       case 'mokjangPull': return mokjangPull(p.settings || {});
       case 'attendPull': return attendPull(p.settings || {});
+      case 'mokAttPull': return mokAttPull(p.settings || {});
       case 'geocode': return null;
       case 'logout': return signOut();
       case 'changePassword': return changeIdPassword(p.oldPassword, p.newPassword);
