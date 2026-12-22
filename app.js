@@ -2795,6 +2795,9 @@
         <div>교인앱 사역자·목회자 메뉴의 <b>교인 전화번호 찾기</b>에 쓰는 명단입니다. <b>이름·목장·직분·본인 휴대폰</b>만 담고, 주소·생년월일·메모·사진은 넣지 않습니다. 이탈·전출·별세하신 분은 번호를 비웁니다. 교인을 저장할 때 자동으로 함께 바뀝니다. 처음 한 번은 아래 단추로 전체를 만들어 주세요.</div>
         <button class="btn soft block" data-pb>${icon('refresh')} 전화번호부 일괄 생성</button>
         <div data-pbmsg></div>
+        <div class="tip" style="margin-top:10px">교적앱 권한이 있는 분은 바로 쓸 수 있습니다. <b>목자처럼 교적은 보지 않고 전화번호만</b> 찾을 분은 아래에서 등록해 주세요.</div>
+        <button class="btn soft block" data-pbu>${icon('users')} 전화번호만 볼 분 정하기</button>
+        <div data-pbubox></div>
       </div>
       <div class="card fieldset" style="margin-bottom:16px">
         <div class="legend">${icon('cross')} 재정용 교인 명단</div>
@@ -2961,6 +2964,44 @@
         toast('재정용 교인 명단을 만들었습니다');
       } catch (e) { box.innerHTML = `<div class="notice">${esc(e.message)}</div>`; }
       finally { busy(false); }
+    });
+    $('[data-pbu]', v)?.addEventListener('click', async () => {
+      const box = $('[data-pbubox]', v), FB = window.GyojeokFB;
+      const draw = async (msg = '') => {
+        const us = await FB.listPbUsers();
+        box.innerHTML = `${msg}
+          <form class="pbu-form" autocomplete="off">
+            <div class="field"><label>이름</label><input class="input" name="name" maxlength="20" placeholder="예) 홍길동" required></div>
+            <div class="seg"><label><input type="radio" name="login" value="id" checked><span>아이디·비밀번호</span></label><label><input type="radio" name="login" value="google"><span>구글 계정</span></label></div>
+            <div class="field"><label data-idl>아이디</label><input class="input" name="lid" autocapitalize="off" spellcheck="false" placeholder="이름 그대로 써도 됩니다" required></div>
+            <div class="field" data-pwf><label>처음 비밀번호 (6자 이상)</label><input class="input" name="pw" autocomplete="new-password" autocapitalize="off" spellcheck="false" minlength="6" required></div>
+            <button class="btn primary block" type="submit">${icon('plus')} 등록</button>
+          </form>
+          <div class="pbu-list">${us.length ? us.map(u => `<div class="pbu-row ${u.active ? '' : 'off'}"><div><b>${esc(u.name)}</b><div class="muted">${u.login === 'id' ? '아이디 ' + esc(u.loginId) : esc(u.id)}${u.active ? '' : ' · 꺼짐'}</div></div>
+            <button type="button" class="btn sm" data-pbuset="${esc(u.id)}" data-on="${u.active ? '' : '1'}">${u.active ? '끄기' : '켜기'}</button></div>`).join('') : '<div class="muted" style="padding:12px 2px">아직 등록한 분이 없습니다.</div>'}</div>`;
+      };
+      const run = async f => { busy(true); try { await f(); } catch (e) { toast(e.message); } finally { busy(false); } };
+      box.onchange = e => {
+        if (e.target.name !== 'login') return;
+        const g = e.target.value === 'google', f = e.target.form;
+        $('[data-idl]', f).textContent = g ? '구글 계정 주소' : '아이디';
+        f.lid.placeholder = g ? 'example@gmail.com' : '이름 그대로 써도 됩니다';
+        $('[data-pwf]', f).hidden = g; f.pw.required = !g; f.pw.disabled = g;
+      };
+      box.onsubmit = e => {
+        e.preventDefault();
+        const f = e.target, d = { name: f.name.value, login: f.login.value, id: f.lid.value, password: f.pw.value };
+        run(async () => {
+          const r = await FB.addPbUser(d);
+          await draw(`<div class="notice" style="background:var(--accent-2);color:var(--accent)">✔ ${esc(d.name)} 님을 등록했습니다.${r.had ? ' 이미 쓰시던 아이디라 비밀번호는 쓰시던 그대로입니다.' : ''}</div>`);
+        });
+      };
+      box.onclick = e => {
+        const b = e.target.closest('[data-pbuset]'); if (!b) return;
+        run(async () => { await FB.setPbUser(b.dataset.pbuset, !!b.dataset.on); await draw(); });
+      };
+      busy(true);
+      try { await draw(); } catch (e) { box.innerHTML = `<div class="notice">${esc(e.message)}</div>`; } finally { busy(false); }
     });
     $('[data-pb]', v)?.addEventListener('click', async () => {
       if (!confirm('등록된 교인 전체의 교인앱 전화번호부(이름·목장·직분·본인 휴대폰)를 만듭니다. 계속할까요?')) return;

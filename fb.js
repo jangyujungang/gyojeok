@@ -160,6 +160,7 @@
     const app2 = F.initializeApp(CFG.FIREBASE, name);
     await appCheck(app2);
     const auth2 = F.getAuth(app2);
+    if (EMU) F.connectAuthEmulator(auth2, 'http://127.0.0.1:9099', { disableWarnings: true });
     try {
       try { await F.setPersistence(auth2, F.inMemoryPersistence); } catch (e) { /* 무시 */ }
       const cred = await F.createUserWithEmailAndPassword(auth2, idEmail(n), password);
@@ -930,6 +931,39 @@
     return { total: all.length, active: act.length, withPhone: act.filter(m => String(m.phone || '').replace(/\D/g, '').length >= 8).length, gone: all.length - act.length + stale.length };
   }
 
+  /* ---------- 전화번호부만 볼 수 있는 분 (phonebookUsers) ----------
+   * 목자처럼 교적은 못 보고 교인앱 '교인 전화번호 찾기'만 쓰는 분. 문서 ID = 로그인 이메일(아이디는 내부 이메일).
+   * 사용자 권한(appUsers)과 따로 두어 교적·재정 권한에는 영향이 없음. 지우지 않고 active 로 켜고 끔. */
+  const pbuRef = email => F.doc(db, 'phonebookUsers', String(email).toLowerCase());
+  const pbuFail = e => { throw denied2(e) ? new Error('전화번호부 쓸 분(phonebookUsers) 보안 규칙이 아직 없습니다. 규칙을 먼저 게시해 주세요.') : friendly(e); };
+  async function pbuAdmin() { if (!me) me = await whoami(); if (me.role !== 'admin') throw new Error('관리자만 할 수 있습니다.'); }
+  async function listPbUsers() {
+    await pbuAdmin();
+    const snap = await F.getDocs(F.collection(db, 'phonebookUsers')).catch(pbuFail);
+    return snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((x, y) => String(x.name).localeCompare(String(y.name), 'ko'));
+  }
+  async function addPbUser({ name, login, id, password }) {
+    await pbuAdmin();
+    name = String(name || '').trim().slice(0, 50);
+    if (!name) throw new Error('이름을 적어 주세요.');
+    const byId = login !== 'google', loginId = byId ? checkId(id) : '';
+    const email = byId ? idEmail(loginId) : String(id || '').trim().toLowerCase();
+    if (!byId && !/^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(email)) throw new Error('구글 계정 주소를 다시 확인해 주세요.');
+    if ((await F.getDoc(pbuRef(email)).catch(pbuFail)).exists()) throw new Error('이미 등록된 분입니다. 아래 목록에서 켜고 끌 수 있습니다.');
+    let uid = '', had = false;
+    if (byId) {
+      const au = await F.getDoc(auRef(email)).catch(pbuFail);              // 교적·재정에서 이미 쓰는 아이디면 그 아이디 그대로
+      had = au.exists() && !!au.data().uid;
+      uid = had ? au.data().uid : (await createIdUser(loginId, password)).uid;
+    }
+    await F.setDoc(pbuRef(email), { name, login: byId ? 'id' : 'google', loginId, uid, active: true, updatedAt: F.serverTimestamp(), updatedBy: mail() }).catch(pbuFail);
+    return { had };
+  }
+  async function setPbUser(email, active) {
+    await pbuAdmin();
+    await F.updateDoc(pbuRef(email), { active: !!active, updatedAt: F.serverTimestamp(), updatedBy: mail() }).catch(pbuFail);
+  }
+
   /* ---------- 쓰기 ---------- */
   async function commit(writes) {
     for (let i = 0; i < writes.length; i += 400) {
@@ -1165,7 +1199,7 @@
     }
   }
 
-  window.GyojeokFB = { ready, loginError: () => redirectError, signIn, signInId, signOut, claimOwner, call, migrate, legacy, buildAllCards, buildDirectory, buildPhonebook,
+  window.GyojeokFB = { ready, loginError: () => redirectError, signIn, signInId, signOut, claimOwner, call, migrate, legacy, buildAllCards, buildDirectory, buildPhonebook, listPbUsers, addPbUser, setPbUser,
     idEmail, isIdEmail, idOf, normId, createIdUser, changeIdPassword, listAppUsers, saveAppUser, calRelay,
     isIdLogin: () => !!(auth && auth.currentUser && isIdEmail(auth.currentUser.email)),
     hasLegacyToken: () => !!legacyToken, email: () => auth && auth.currentUser && auth.currentUser.email,

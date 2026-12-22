@@ -994,3 +994,12 @@ main > :last-child { margin-bottom: 0; }
 
 /* 심방 탭: 심방 없는 날 동선 보기·교인카드는 연한 색 (흐리게 하지 않고 누르는 것만 막힘) */
 .btn[data-daycards][disabled], .btn[data-route][disabled] { opacity: 1; }
+
+/* 설정: 전화번호만 볼 분 */
+.pbu-form { display: grid; gap: 12px; margin-top: 14px; }
+.pbu-form [hidden] { display: none; }
+.pbu-list { margin-top: 14px; border-top: 1px solid var(--line); }
+.pbu-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 2px; border-bottom: 1px solid var(--line); }
+.pbu-row > div { min-width: 0; overflow-wrap: anywhere; }
+.pbu-row > .btn { flex: none; }
+.pbu-row.off > div { opacity: .5; }
