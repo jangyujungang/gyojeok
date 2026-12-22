@@ -680,7 +680,7 @@
   };
   const basicOf = d => { const { mokjang, ...rest } = d; return rest; };
   const remember = m => known.set(m.id, { name: m.name || '', phone: m.phone || '', status: m.status || '', group: m.group || '', photoSig: sig(m.photo), photoFull: m.photoFull === '1',
-    householdId: m.householdId || '', relation: m.relation || '', legacyId: String(m.legacyId || ''), birth: m.birth || '' });
+    householdId: m.householdId || '', relation: m.relation || '', legacyId: String(m.legacyId || ''), birth: m.birth || '', office: m.office || '' });
   const denied = e => (e && e.code || '').includes('permission');
   // 사본 묶음 쓰기: mokjang 칸이 규칙에 막히면 세 칸으로 한 번 더
   async function writeCards(list) {            // list: [{ ref, data } | { ref, del:true }]
@@ -864,6 +864,72 @@
     return { total: all.length, active: all.filter(m => !GONE.includes(m.status)).length, withLegacy: all.filter(m => String(m.legacyId || '')).length, address: dirAddrOn };
   }
 
+  /* ---------- 교인앱 전화번호부 (phonebook) ----------
+   * 문서 ID = memberId. 칸: name, mokjang(목장), office(직분), phone(본인 휴대폰만), active, updatedAt
+   * 주소·생년월일·세대·메모·사진·집전화는 넣지 않음.
+   * 이탈·전출·별세·지운 분은 문서를 지우지 않고 active:false + phone:'' 로 남김(교인앱이 '바뀐 것만' 받아 가므로).
+   * 보안 규칙이 아직 없으면 교인 저장 때는 조용히 건너뜀(알림 없음). [전화번호부 일괄 생성] 때만 알려 줌.
+   */
+  const pbRef = id => F.doc(db, 'phonebook', String(id));
+  const pbData = (v, gone) => {
+    const on = !gone && !GONE.includes(v.status);
+    return {
+      name: String(v.name || '').trim().slice(0, 50),
+      mokjang: String(v.group || '').trim().slice(0, 40),
+      office: String(v.office || '').trim().slice(0, 30),
+      phone: on ? String(v.phone || '').trim().slice(0, 30) : '',
+      active: on,
+      updatedAt: F.serverTimestamp()
+    };
+  };
+  const pbSig = d => [d.name, d.mokjang, d.office, d.phone, d.active].join('|');
+  let pbOff = false;                                     // 규칙이 아직 없음 → 저장 때는 건너뜀
+  async function writePb(list) {
+    for (let i = 0; i < list.length; i += 400) {
+      const b = F.writeBatch(db);
+      list.slice(i, i + 400).forEach(w => b.set(w.ref, w.data));
+      await b.commit();
+    }
+  }
+  // 교인 저장·삭제 뒤: 바뀐 분만 맞춤 (before: id → 바뀌기 전 값 또는 null)
+  async function syncPhonebook(before, removedIds) {
+    if (pbOff) return;
+    const writes = [];
+    before.forEach((was, id) => {
+      const now = known.get(id), gone = removedIds.includes(id) || !now;
+      const v = now || was;
+      if (!v) return;
+      const nd = pbData(v, gone), od = was ? pbData(was, false) : null;
+      if (od && pbSig(od) === pbSig(nd)) return;
+      writes.push({ ref: pbRef(id), data: nd });
+    });
+    if (!writes.length) return;
+    try { await writePb(writes); }
+    catch (e) { if (denied2(e)) pbOff = true; }          // 실패해도 교인 저장은 그대로
+  }
+  async function buildPhonebook(onProgress) {
+    if (!me) me = await whoami();
+    if (me.role !== 'admin') throw new Error('관리자만 할 수 있습니다.');
+    const snap = await F.getDocs(F.collection(db, 'members')).catch(e => { throw friendly(e); });
+    const all = rows(snap).filter(m => !m.id.startsWith('_'));
+    all.forEach(remember);
+    const fail = e => { throw denied2(e) ? new Error('phonebook 보안 규칙이 아직 없어서 전화번호부를 만들 수 없습니다. 규칙을 먼저 게시해 주세요.') : friendly(e); };
+    const old = await F.getDocs(F.collection(db, 'phonebook')).catch(fail);   // 교적에서 사라진 분 찾기
+    const live = new Set(all.map(m => m.id));
+    const stale = old.docs.filter(d => !live.has(d.id) && d.data().active !== false);
+    const list = all.map(m => ({ ref: pbRef(m.id), data: pbData(known.get(m.id), false) }))
+      .concat(stale.map(d => ({ ref: pbRef(d.id), data: { ...pbData(d.data(), true), mokjang: d.data().mokjang || '', office: d.data().office || '' } })));
+    let done = 0;
+    for (let i = 0; i < list.length; i += 400) {
+      await writePb(list.slice(i, i + 400)).catch(fail);
+      done = Math.min(list.length, i + 400);
+      onProgress && onProgress(done, list.length);
+    }
+    pbOff = false;
+    const act = all.filter(m => !GONE.includes(m.status));
+    return { total: all.length, active: act.length, withPhone: act.filter(m => String(m.phone || '').replace(/\D/g, '').length >= 8).length, gone: all.length - act.length + stale.length };
+  }
+
   /* ---------- 쓰기 ---------- */
   async function commit(writes) {
     for (let i = 0; i < writes.length; i += 400) {
@@ -913,6 +979,7 @@
       memDel.forEach(id => before.set(id, known.get(id) ? { ...known.get(id) } : null));
       out.cardWarn = (await syncCards(memUp, memDel)).join('\n');     // 여기서 known 이 새 값으로 바뀜
       out.dirWarn = await syncDirectory(before, memDel, addrHids);
+      await syncPhonebook(before, memDel);
     }
     return out;
   }
@@ -1098,7 +1165,7 @@
     }
   }
 
-  window.GyojeokFB = { ready, loginError: () => redirectError, signIn, signInId, signOut, claimOwner, call, migrate, legacy, buildAllCards, buildDirectory,
+  window.GyojeokFB = { ready, loginError: () => redirectError, signIn, signInId, signOut, claimOwner, call, migrate, legacy, buildAllCards, buildDirectory, buildPhonebook,
     idEmail, isIdEmail, idOf, normId, createIdUser, changeIdPassword, listAppUsers, saveAppUser, calRelay,
     isIdLogin: () => !!(auth && auth.currentUser && isIdEmail(auth.currentUser.email)),
     hasLegacyToken: () => !!legacyToken, email: () => auth && auth.currentUser && auth.currentUser.email,

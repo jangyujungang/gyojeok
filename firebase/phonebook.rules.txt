@@ -1,0 +1,13 @@
+    // ===== 교인앱 전화번호부(phonebook) =====================================================
+    // 교적 권한자(담임목사·교역자·보기 전용)만 읽고, 교적 저장 때(담임목사·교역자)만 씁니다. 칸은 아래 6개뿐.
+    // 넣는 자리: 재정용 교인 이름부(financeDirectory) 묶음 바로 아래.
+    // isPastoral(), appGyojeok() 은 재정 묶음(finance.rules.txt)에 이미 있는 함수를 그대로 씁니다. 새 이메일을 적을 곳은 없습니다.
+    match /phonebook/{memberId} {
+      allow read: if isPastoral() || appGyojeok(['viewer']);
+      allow create, update: if isPastoral()
+        && request.resource.data.keys().hasOnly(['name', 'mokjang', 'office', 'phone', 'active', 'updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 50
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 30
+        && request.resource.data.active is bool;
+      allow delete: if false;
+    }

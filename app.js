@@ -2791,6 +2791,12 @@
         <div data-cardmsg></div>
       </div>
       <div class="card fieldset" style="margin-bottom:16px">
+        <div class="legend">${icon('phone')} 교인앱 전화번호부</div>
+        <div>교인앱 사역자·목회자 메뉴의 <b>교인 전화번호 찾기</b>에 쓰는 명단입니다. <b>이름·목장·직분·본인 휴대폰</b>만 담고, 주소·생년월일·메모·사진은 넣지 않습니다. 이탈·전출·별세하신 분은 번호를 비웁니다. 교인을 저장할 때 자동으로 함께 바뀝니다. 처음 한 번은 아래 단추로 전체를 만들어 주세요.</div>
+        <button class="btn soft block" data-pb>${icon('refresh')} 전화번호부 일괄 생성</button>
+        <div data-pbmsg></div>
+      </div>
+      <div class="card fieldset" style="margin-bottom:16px">
         <div class="legend">${icon('cross')} 재정용 교인 명단</div>
         <div>재정 화면은 교적 원본 대신 <b>이름·세대·세대주 이름·관계·기존 ID·세대 주소</b>(기부금 영수증용)만 담은 명단으로 교인을 찾습니다. 교인을 저장할 때 자동으로 함께 바뀝니다. 처음 한 번은 아래 단추로 전체를 만들어 주세요.</div>
         <button class="btn soft block" data-dir>${icon('refresh')} 재정용 명단 일괄 생성</button>
@@ -2953,6 +2959,17 @@
         const r = await window.GyojeokFB.buildDirectory((d, n) => { box.innerHTML = `<div class="notice" style="background:var(--primary-2);color:var(--primary)">만드는 중… ${d}/${n}</div>`; });
         box.innerHTML = `<div class="notice" style="background:var(--accent-2);color:var(--accent)">✔ 재정용 교인 명단 ${r.total}명을 만들었습니다. (현재 교인 ${r.active}명 · 기존 ID 있는 분 ${r.withLegacy}명)</div>`;
         toast('재정용 교인 명단을 만들었습니다');
+      } catch (e) { box.innerHTML = `<div class="notice">${esc(e.message)}</div>`; }
+      finally { busy(false); }
+    });
+    $('[data-pb]', v)?.addEventListener('click', async () => {
+      if (!confirm('등록된 교인 전체의 교인앱 전화번호부(이름·목장·직분·본인 휴대폰)를 만듭니다. 계속할까요?')) return;
+      const box = $('[data-pbmsg]', v);
+      busy(true);
+      try {
+        const r = await window.GyojeokFB.buildPhonebook((d, n) => { box.innerHTML = `<div class="notice" style="background:var(--primary-2);color:var(--primary)">만드는 중… ${d}/${n}</div>`; });
+        box.innerHTML = `<div class="notice" style="background:var(--accent-2);color:var(--accent)">✔ 전화번호부를 만들었습니다. 현재 교인 ${r.active}명 (휴대폰 있는 분 ${r.withPhone}명)${r.gone ? ` · 번호를 비운 분 ${r.gone}명` : ''}</div>`;
+        toast('전화번호부를 만들었습니다');
       } catch (e) { box.innerHTML = `<div class="notice">${esc(e.message)}</div>`; }
       finally { busy(false); }
     });
