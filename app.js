@@ -3278,6 +3278,7 @@
     $('[data-mokatt]', v)?.addEventListener('click', async () => {
       const url = $('[data-mokatturl]', v).value.trim(), box = $('[data-mokattmsg]', v);
       if (!url && !DEMO) { toast('목장 관리 시트 주소를 넣어 주세요'); $('[data-mokatturl]', v).focus(); return; }
+      if (/script\.google\.com/.test(url)) { box.innerHTML = '<div class="notice">이것은 <b>앱을 여는 주소</b>입니다. 목장 관리 앱의 <b>구글 시트</b>를 열고, 그 주소창의 주소(docs.google.com/spreadsheets/… 로 시작)를 넣어 주세요.</div>'; return; }
       if (!S.settings.mokjangSheet && !DEMO) { box.innerHTML = '<div class="notice">먼저 위의 <b>목장 앱 연동</b>에 목장 편성 시트 주소를 넣고 한 번 눌러 주세요.</div>'; return; }
       try {
         if (url !== (S.settings.mokAttSheet || '')) {
