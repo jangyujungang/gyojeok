@@ -2967,8 +2967,9 @@
     });
     $('[data-pbu]', v)?.addEventListener('click', async () => {
       const box = $('[data-pbubox]', v), FB = window.GyojeokFB;
+      let us = [];
       const draw = async (msg = '') => {
-        const us = await FB.listPbUsers();
+        us = await FB.listPbUsers();
         box.innerHTML = `${msg}
           <form class="pbu-form" autocomplete="off">
             <div class="field"><label>이름</label><input class="input" name="name" maxlength="20" placeholder="예) 홍길동" required></div>
@@ -2978,8 +2979,9 @@
             <button class="btn primary block" type="submit">${icon('plus')} 등록</button>
           </form>
           <div class="pbu-list">${us.length ? us.map(u => `<div class="pbu-row ${u.active ? '' : 'off'}"><div><b>${esc(u.name)}</b><div class="muted">${u.login === 'id' ? '아이디 ' + esc(u.loginId) : esc(u.id)}${u.active ? '' : ' · 꺼짐'}</div></div>
-            <button type="button" class="btn sm" data-pbuset="${esc(u.id)}" data-on="${u.active ? '' : '1'}">${u.active ? '끄기' : '켜기'}</button></div>`).join('') : '<div class="muted" style="padding:12px 2px">아직 등록한 분이 없습니다.</div>'}</div>`;
+            <span class="pbu-btns"><button type="button" class="btn sm" data-pbuedit="${esc(u.id)}">고치기</button><button type="button" class="btn sm" data-pbuset="${esc(u.id)}" data-on="${u.active ? '' : '1'}">${u.active ? '끄기' : '켜기'}</button></span></div>`).join('') : '<div class="muted" style="padding:12px 2px">아직 등록한 분이 없습니다.</div>'}</div>`;
       };
+      const ok = t => `<div class="notice" style="background:var(--accent-2);color:var(--accent)">${t}</div>`;
       const run = async f => { busy(true); try { await f(); } catch (e) { toast(e.message); } finally { busy(false); } };
       box.onchange = e => {
         if (e.target.name !== 'login') return;
@@ -2990,13 +2992,36 @@
       };
       box.onsubmit = e => {
         e.preventDefault();
-        const f = e.target, d = { name: f.name.value, login: f.login.value, id: f.lid.value, password: f.pw.value };
+        const f = e.target;
+        if (f.dataset.edit) {
+          const nm = f.name.value, pw = f.pw ? f.pw.value : '';
+          run(async () => { await FB.editPbUser(f.dataset.edit, { name: nm, password: pw }); await draw(ok(`✔ ${esc(nm)} 님을 고쳤습니다.${pw ? ' 이제 <b>새 비밀번호</b>로 로그인하시면 됩니다.' : ''}`)); });
+          return;
+        }
+        const d = { name: f.name.value, login: f.login.value, id: f.lid.value, password: f.pw.value };
         run(async () => {
           const r = await FB.addPbUser(d);
-          await draw(`<div class="notice" style="background:var(--accent-2);color:var(--accent)">✔ ${esc(d.name)} 님을 등록했습니다.${r.had ? ' 이미 쓰시던 아이디라 비밀번호는 쓰시던 그대로입니다.' : ''}</div>`);
+          await draw(ok(`✔ ${esc(d.name)} 님을 등록했습니다.${r.had ? ' 이미 쓰시던 아이디라 비밀번호는 쓰시던 그대로입니다.' : ''}`));
         });
       };
       box.onclick = e => {
+        const ed = e.target.closest('[data-pbuedit]'), rm = e.target.closest('[data-pburm]');
+        if (ed) {
+          const u = us.find(x => x.id === ed.dataset.pbuedit), row = ed.closest('.pbu-row'), next = row.nextElementSibling;
+          $('.pbu-edit', box)?.remove();
+          if (next && next.dataset.edit === u.id) return;                 // 다시 누르면 접힘
+          row.insertAdjacentHTML('afterend', `<form class="pbu-form pbu-edit" data-edit="${esc(u.id)}" autocomplete="off">
+            <div class="field"><label>이름</label><input class="input" name="name" maxlength="20" value="${esc(u.name)}" required></div>
+            ${u.login === 'id' ? `<div class="field"><label>새 비밀번호 (바꿀 때만, 6자 이상)</label><input class="input" name="pw" autocomplete="new-password" autocapitalize="off" spellcheck="false" minlength="6" placeholder="비워 두면 그대로"></div>` : ''}
+            <button class="btn primary block" type="submit">저장</button>
+            <button class="btn block" type="button" data-pburm="${esc(u.id)}">목록에서 지우기</button></form>`);
+          return;
+        }
+        if (rm) {
+          const u = us.find(x => x.id === rm.dataset.pburm);
+          if (confirm(`${u.name} 님을 목록에서 지울까요?\n전화번호를 더 볼 수 없게 됩니다. 나중에 같은 아이디로 다시 등록할 수 있습니다.`)) run(async () => { await FB.setPbUser(u.id, false, true); await draw(ok(`✔ ${esc(u.name)} 님을 지웠습니다.`)); });
+          return;
+        }
         const b = e.target.closest('[data-pbuset]'); if (!b) return;
         run(async () => { await FB.setPbUser(b.dataset.pbuset, !!b.dataset.on); await draw(); });
       };

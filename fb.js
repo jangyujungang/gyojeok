@@ -126,6 +126,7 @@
   const ID_DOMAIN = 'id.jangyujungang.github.io';
   const normId = id => String(id || '').normalize('NFC').replace(/\s+/g, '').toLowerCase();
   const idEmail = id => 'u' + Array.from(new TextEncoder().encode(normId(id))).map(b => b.toString(16).padStart(2, '0')).join('') + '@' + ID_DOMAIN;
+  const verEmail = (id, ver) => idEmail(normId(id) + (ver > 1 ? '~' + ver : ''));
   const isIdEmail = e => String(e || '').toLowerCase().endsWith('@' + ID_DOMAIN);
   const idOf = e => { const h = String(e || '').split('@')[0].slice(1); try { return new TextDecoder().decode(new Uint8Array(h.match(/../g).map(x => parseInt(x, 16)))); } catch (x) { return ''; } };
   function checkId(id) {
@@ -152,7 +153,7 @@
     catch (e) { throw pwError(e); }
   }
   // 담임목사가 다른 분의 아이디를 만듦: 보조 앱으로 만들어서 지금 로그인(담임목사)은 그대로 둠
-  async function createIdUser(id, password) {
+  async function createIdUser(id, password, ver = 1) {    // ver: 전화번호부 전용(비밀번호를 새로 정한 횟수). 보통은 1
     await load();
     const n = checkId(id);
     if (String(password || '').length < 6) throw new Error('처음 비밀번호는 6자 이상으로 정해 주세요.');
@@ -163,8 +164,9 @@
     if (EMU) F.connectAuthEmulator(auth2, 'http://127.0.0.1:9099', { disableWarnings: true });
     try {
       try { await F.setPersistence(auth2, F.inMemoryPersistence); } catch (e) { /* 무시 */ }
-      const cred = await F.createUserWithEmailAndPassword(auth2, idEmail(n), password);
-      return { uid: cred.user.uid, email: idEmail(n), loginId: n };
+      const email = verEmail(n, ver);
+      const cred = await F.createUserWithEmailAndPassword(auth2, email, password);
+      return { uid: cred.user.uid, email, loginId: n };
     } catch (e) { throw pwError(e); }
     finally { try { await F.signOut(auth2); } catch (e) { /* 무시 */ } try { await F.deleteApp(app2); } catch (e) { /* 무시 */ } }
   }
@@ -937,31 +939,59 @@
   const pbuRef = email => F.doc(db, 'phonebookUsers', String(email).toLowerCase());
   const pbuFail = e => { throw denied2(e) ? new Error('전화번호부 쓸 분(phonebookUsers) 보안 규칙이 아직 없습니다. 규칙을 먼저 게시해 주세요.') : friendly(e); };
   async function pbuAdmin() { if (!me) me = await whoami(); if (me.role !== 'admin') throw new Error('관리자만 할 수 있습니다.'); }
+  /* 남의 비밀번호는 바꿀 수 없으므로, 새로 정하면 속으로 새 계정(아이디~2, ~3 …)을 만들고 옛 것은 removed 로 끔.
+   * 쓰는 분의 아이디는 그대로이고, 교인앱이 로그인할 때 차례로 맞춰 봄(PB_VERS 는 교인앱 phonebook.js 와 같게). */
+  const PB_VERS = 8;
   async function listPbUsers() {
     await pbuAdmin();
     const snap = await F.getDocs(F.collection(db, 'phonebookUsers')).catch(pbuFail);
-    return snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((x, y) => String(x.name).localeCompare(String(y.name), 'ko'));
+    return snap.docs.map(d => ({ ...d.data(), id: d.id })).filter(u => !u.removed).sort((x, y) => String(x.name).localeCompare(String(y.name), 'ko'));
+  }
+  const pbuData = d => ({ active: true, removed: false, ...d, updatedAt: F.serverTimestamp(), updatedBy: mail() });
+  const pbuName = n => { n = String(n || '').trim().slice(0, 50); if (!n) throw new Error('이름을 적어 주세요.'); return n; };
+  // 이 아이디로 새 계정 만들기: 아직 안 쓴 번호를 찾음
+  async function newPbLogin(loginId, password) {
+    if (String(password || '').length < 6) throw new Error('비밀번호는 6자 이상으로 정해 주세요.');
+    for (let ver = 1; ver <= PB_VERS; ver++) {
+      const email = verEmail(loginId, ver);
+      if ((await F.getDoc(pbuRef(email)).catch(pbuFail)).exists()) continue;
+      if (ver === 1 && (await F.getDoc(auRef(email)).catch(pbuFail)).exists()) continue;     // 교적·재정에서 쓰는 아이디는 건드리지 않음
+      try { const u = await createIdUser(loginId, password, ver); return { email, uid: u.uid }; }
+      catch (e) { if (!/이미 만든 아이디/.test(e.message)) throw e; }
+    }
+    throw new Error('이 아이디는 비밀번호를 너무 여러 번 새로 정했습니다. 지우고 다른 아이디로 등록해 주세요.');
   }
   async function addPbUser({ name, login, id, password }) {
     await pbuAdmin();
-    name = String(name || '').trim().slice(0, 50);
-    if (!name) throw new Error('이름을 적어 주세요.');
+    name = pbuName(name);
     const byId = login !== 'google', loginId = byId ? checkId(id) : '';
-    const email = byId ? idEmail(loginId) : String(id || '').trim().toLowerCase();
+    let email = byId ? idEmail(loginId) : String(id || '').trim().toLowerCase();
     if (!byId && !/^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(email)) throw new Error('구글 계정 주소를 다시 확인해 주세요.');
-    if ((await F.getDoc(pbuRef(email)).catch(pbuFail)).exists()) throw new Error('이미 등록된 분입니다. 아래 목록에서 켜고 끌 수 있습니다.');
+    if ((await listPbUsers()).some(u => byId ? u.login === 'id' && u.loginId === loginId : u.id === email)) throw new Error('이미 등록된 분입니다. 아래 목록에서 [고치기]를 눌러 주세요.');
     let uid = '', had = false;
     if (byId) {
       const au = await F.getDoc(auRef(email)).catch(pbuFail);              // 교적·재정에서 이미 쓰는 아이디면 그 아이디 그대로
       had = au.exists() && !!au.data().uid;
-      uid = had ? au.data().uid : (await createIdUser(loginId, password)).uid;
+      if (had) uid = au.data().uid; else ({ email, uid } = await newPbLogin(loginId, password));
     }
-    await F.setDoc(pbuRef(email), { name, login: byId ? 'id' : 'google', loginId, uid, active: true, updatedAt: F.serverTimestamp(), updatedBy: mail() }).catch(pbuFail);
+    await F.setDoc(pbuRef(email), pbuData({ name, login: byId ? 'id' : 'google', loginId, uid })).catch(pbuFail);
     return { had };
   }
-  async function setPbUser(email, active) {
+  // 이름 고치기 + (적었으면) 비밀번호 새로 정하기
+  async function editPbUser(email, { name, password }) {
     await pbuAdmin();
-    await F.updateDoc(pbuRef(email), { active: !!active, updatedAt: F.serverTimestamp(), updatedBy: mail() }).catch(pbuFail);
+    name = pbuName(name);
+    const old = (await F.getDoc(pbuRef(email)).catch(pbuFail)).data();
+    if (!password || old.login !== 'id') { await F.updateDoc(pbuRef(email), { name, updatedAt: F.serverTimestamp(), updatedBy: mail() }).catch(pbuFail); return; }
+    const n = await newPbLogin(old.loginId, password);
+    const b = F.writeBatch(db);
+    b.set(pbuRef(n.email), pbuData({ name, login: 'id', loginId: old.loginId, uid: n.uid, active: old.active !== false }));
+    b.update(pbuRef(email), { active: false, removed: true, updatedAt: F.serverTimestamp(), updatedBy: mail() });
+    await b.commit().catch(pbuFail);
+  }
+  async function setPbUser(email, active, removed = false) {
+    await pbuAdmin();
+    await F.updateDoc(pbuRef(email), { active: !!active && !removed, removed: !!removed, updatedAt: F.serverTimestamp(), updatedBy: mail() }).catch(pbuFail);
   }
 
   /* ---------- 쓰기 ---------- */
@@ -1199,7 +1229,7 @@
     }
   }
 
-  window.GyojeokFB = { ready, loginError: () => redirectError, signIn, signInId, signOut, claimOwner, call, migrate, legacy, buildAllCards, buildDirectory, buildPhonebook, listPbUsers, addPbUser, setPbUser,
+  window.GyojeokFB = { ready, loginError: () => redirectError, signIn, signInId, signOut, claimOwner, call, migrate, legacy, buildAllCards, buildDirectory, buildPhonebook, listPbUsers, addPbUser, editPbUser, setPbUser,
     idEmail, isIdEmail, idOf, normId, createIdUser, changeIdPassword, listAppUsers, saveAppUser, calRelay,
     isIdLogin: () => !!(auth && auth.currentUser && isIdEmail(auth.currentUser.email)),
     hasLegacyToken: () => !!legacyToken, email: () => auth && auth.currentUser && auth.currentUser.email,
