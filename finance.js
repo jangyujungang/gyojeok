@@ -3345,9 +3345,9 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
   function viewPassword(m) {
     m.innerHTML = `${title('비밀번호 바꾸기')}
       <table class="fin-form">
-        <tr><th>지금 비밀번호</th><td><input class="fi" type="password" data-old autocomplete="current-password"></td></tr>
-        <tr><th>새 비밀번호 (6자 이상)</th><td><input class="fi" type="password" data-n1 autocomplete="new-password"></td></tr>
-        <tr><th>새 비밀번호 한 번 더</th><td><input class="fi" type="password" data-n2 autocomplete="new-password"></td></tr>
+        <tr><th>지금 비밀번호</th><td><span class="pw-box"><input class="fi" type="password" data-old autocomplete="current-password"><button type="button" class="pw-eye" data-eye aria-label="비밀번호 보기" aria-pressed="false"></button></span></td></tr>
+        <tr><th>새 비밀번호 (6자 이상)</th><td><span class="pw-box"><input class="fi" type="password" data-n1 autocomplete="new-password"><button type="button" class="pw-eye" data-eye aria-label="비밀번호 보기" aria-pressed="false"></button></span></td></tr>
+        <tr><th>새 비밀번호 한 번 더</th><td><span class="pw-box"><input class="fi" type="password" data-n2 autocomplete="new-password"><button type="button" class="pw-eye" data-eye aria-label="비밀번호 보기" aria-pressed="false"></button></span></td></tr>
       </table>
       <div class="fin-actions"><button class="fb fb-blue fb-big" data-save>바꾸기</button></div>${footer()}`;
     $('[data-save]', m).addEventListener('click', async () => {

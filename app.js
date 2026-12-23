@@ -138,6 +138,16 @@
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
     print: '<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>'
   };
+  /* 비밀번호 눈 표시: 누르면 내가 쓴 글자가 보이고, 다시 누르거나 보내면 가림 (재정 화면도 함께 씀) */
+  const pwShow = (b, on) => { b.previousElementSibling.type = on ? 'text' : 'password'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? '비밀번호 가리기' : '비밀번호 보기'); };
+  document.addEventListener('mousedown', e => { if (e.target.closest('[data-eye]')) e.preventDefault(); });      // 누를 때 글자판이 닫히지 않게
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-eye]');
+    if (b) pwShow(b, !b.classList.contains('on'));
+    else if (e.target.closest('.fin-form ~ .fin-actions [data-save]')) document.querySelectorAll('.pw-eye.on').forEach(x => pwShow(x, false));
+  });
+  document.addEventListener('submit', e => e.target.querySelectorAll('.pw-eye.on').forEach(x => pwShow(x, false)), true);
+
   const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 
   /* ====================== 상태 ====================== */
@@ -3552,9 +3562,9 @@
       title: '비밀번호 변경',
       body: `<form class="form" id="pwForm">
         <div class="card fieldset">
-          <div class="field"><label>지금 비밀번호</label><input class="input" type="password" name="old" autocomplete="current-password" required></div>
-          <div class="field"><label>새 비밀번호 (${FIRE ? 6 : 4}자 이상)</label><input class="input" type="password" name="n1" autocomplete="new-password" required></div>
-          <div class="field"><label>새 비밀번호 한 번 더</label><input class="input" type="password" name="n2" autocomplete="new-password" required></div>
+          <div class="field"><label>지금 비밀번호</label><span class="pw-box"><input class="input" type="password" name="old" autocomplete="current-password" required><button type="button" class="pw-eye" data-eye aria-label="비밀번호 보기" aria-pressed="false"></button></span></div>
+          <div class="field"><label>새 비밀번호 (${FIRE ? 6 : 4}자 이상)</label><span class="pw-box"><input class="input" type="password" name="n1" autocomplete="new-password" required><button type="button" class="pw-eye" data-eye aria-label="비밀번호 보기" aria-pressed="false"></button></span></div>
+          <div class="field"><label>새 비밀번호 한 번 더</label><span class="pw-box"><input class="input" type="password" name="n2" autocomplete="new-password" required><button type="button" class="pw-eye" data-eye aria-label="비밀번호 보기" aria-pressed="false"></button></span></div>
         </div>
         <div class="form-actions"><button type="submit" class="btn primary">${icon('check')} 바꾸기</button></div>
       </form>`,
@@ -3649,7 +3659,7 @@
           <div class="err">${esc(msg)}</div>
           <form data-idform autocomplete="on">
             <input class="input" name="lid" placeholder="아이디 (예: 김재원)" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(store.get('gj_lid') || '')}">
-            <input class="input" type="password" name="pw" placeholder="비밀번호" autocomplete="current-password">
+            <span class="pw-box"><input class="input" type="password" name="pw" placeholder="비밀번호" autocomplete="current-password"><button type="button" class="pw-eye" data-eye aria-label="비밀번호 보기" aria-pressed="false"></button></span>
             <button class="btn primary block" type="submit">아이디로 로그인</button>
           </form>
           <div class="tip" style="margin:14px 0 8px;text-align:center">또는</div>
@@ -3678,7 +3688,7 @@
         <h1>${esc(CFG.CHURCH_NAME || '교적부')}</h1>
         <p>아이디와 비밀번호를 입력하세요</p>
         <input class="input" name="lid" placeholder="아이디" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(store.get('gj_lid') || '')}">
-        <input class="input" type="password" name="pw" placeholder="비밀번호" autocomplete="current-password" required>
+        <span class="pw-box"><input class="input" type="password" name="pw" placeholder="비밀번호" autocomplete="current-password" required><button type="button" class="pw-eye" data-eye aria-label="비밀번호 보기" aria-pressed="false"></button></span>
         <div class="tip" style="margin:-4px 0 10px">담임목사(관리자)는 아이디를 비우고 비밀번호만 넣으세요</div>
         <div class="err">${esc(msg)}</div>
         <button class="btn primary block" type="submit">들어가기</button>
