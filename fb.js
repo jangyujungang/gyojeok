@@ -149,11 +149,19 @@
     await load();
     const n = checkId(id);
     if (!password) throw new Error('비밀번호를 넣어 주세요.');
+    me = null; myAU = undefined; myAUFor = '';
     try { await F.signInWithEmailAndPassword(auth, idEmail(n), password); }
-    catch (e) { throw pwError(e); }
+    catch (e) {
+      // 카카오톡 등에서 비밀번호를 복사해 붙이면 앞뒤에 빈칸이 따라오는 일이 있음
+      const t = String(password).trim();
+      if (t !== password && t && (e && e.code || '').match(/invalid-credential|wrong-password/)) {
+        try { await F.signInWithEmailAndPassword(auth, idEmail(n), t); return; } catch (e2) { throw pwError(e2); }
+      }
+      throw pwError(e);
+    }
   }
   // 담임목사가 다른 분의 아이디를 만듦: 보조 앱으로 만들어서 지금 로그인(담임목사)은 그대로 둠
-  async function createIdUser(id, password, ver = 1) {    // ver: 전화번호부 전용(비밀번호를 새로 정한 횟수). 보통은 1
+  async function createIdUser(id, password, ver = 1, after = null) {   // after(u): 계정을 만든 직후 할 일(권한 저장). 실패하면 계정을 되돌림    // ver: 전화번호부 전용(비밀번호를 새로 정한 횟수). 보통은 1
     await load();
     const n = checkId(id);
     if (String(password || '').length < 6) throw new Error('처음 비밀번호는 6자 이상으로 정해 주세요.');
@@ -166,8 +174,13 @@
       try { await F.setPersistence(auth2, F.inMemoryPersistence); } catch (e) { /* 무시 */ }
       const email = verEmail(n, ver);
       const cred = await F.createUserWithEmailAndPassword(auth2, email, password);
-      return { uid: cred.user.uid, email, loginId: n };
-    } catch (e) { throw pwError(e); }
+      const u = { uid: cred.user.uid, email, loginId: n };
+      if (after) {
+        try { await after(u); }
+        catch (e) { try { await F.deleteUser(cred.user); } catch (x) { console.warn('만든 계정을 되돌리지 못했습니다:', x); } throw e; }
+      }
+      return u;
+    } catch (e) { throw e && e.code && String(e.code).startsWith('auth/') ? pwError(e) : e; }
     finally { try { await F.signOut(auth2); } catch (e) { /* 무시 */ } try { await F.deleteApp(app2); } catch (e) { /* 무시 */ } }
   }
   async function changeIdPassword(oldPw, newPw) {
@@ -183,15 +196,30 @@
 
   /* ---------- 사용자 권한 (appUsers) ---------- */
   const auRef = email => F.doc(db, 'appUsers', String(email).toLowerCase());
-  let myAU;                                   // undefined: 아직 안 읽음 / null: 없음
+  let myAU, myAUFor = '';                     // undefined: 아직 안 읽음. 찾은 권한만 기억(누구 것인지 함께)
   async function appUser() {
-    if (myAU !== undefined) return myAU;
-    try {
-      const d = await F.getDoc(auRef(mail()));
-      const r = d.exists() ? d.data() : null;
-      myAU = r && r.active !== false && r.active !== '0' ? r : null;
-    } catch (e) { myAU = null; }
-    return myAU;
+    const who = mail();
+    if (!who) return null;
+    if (myAU && myAUFor === who) return myAU;
+    // 로그인 직후에는 서버가 새 로그인을 아직 모를 수 있어 '권한 없음'이 잠깐 나올 수 있음 → 한 번 더 확인
+    for (let i = 0; i < 2; i++) {
+      try {
+        const d = await F.getDoc(auRef(who));
+        const r = d.exists() ? d.data() : null;
+        const ok = r && r.active !== false && r.active !== '0' ? r : null;
+        if (ok) { myAU = ok; myAUFor = who; }
+        return ok;                             // 없음(null)은 기억하지 않음: 다음에 다시 확인
+      } catch (e) {
+        if (i === 0 && (e && e.code || '').match(/permission|unavailable|unauthenticated/)) {
+          try { await auth.currentUser.getIdToken(true); } catch (x) { /* 무시 */ }
+          await new Promise(r => setTimeout(r, 800));
+          continue;
+        }
+        console.warn('사용자 권한을 읽지 못했습니다:', e);
+        return null;
+      }
+    }
+    return null;
   }
   async function listAppUsers() {
     await load();
@@ -210,6 +238,11 @@
     if (!data.name) throw new Error('이름을 적어 주세요.');
     await F.setDoc(auRef(email), data).catch(e => { throw friendly(e); });
     return { ...data, id: String(email).toLowerCase() };
+  }
+
+  async function removeAppUser(email) {
+    await load();
+    await F.deleteDoc(auRef(email)).catch(e => { throw friendly(e); });
   }
 
   function friendly(e) {
@@ -237,6 +270,7 @@
 
   async function signIn() {
     await load();
+    me = null; myAU = undefined; myAUFor = '';
     const p = new F.GoogleAuthProvider();
     p.setCustomParameters({ prompt: 'select_account' });
     try {
@@ -248,7 +282,7 @@
     }
   }
 
-  async function signOut() { await load(); me = null; myAU = undefined; sheetsToken = null; await F.signOut(auth); await resetCache(); }
+  async function signOut() { await load(); me = null; myAU = undefined; myAUFor = ''; sheetsToken = null; await F.signOut(auth); await resetCache(); }
 
   /* ---------- 기기 캐시 비우기 (로그아웃·계정 바뀜) ----------
    * Firestore 기기 저장(IndexedDB)과 동기화 기록(gj_sync:…)을 지움. 다른 창이 열려 있어 못 지우면 다음 시작 때 지움. */
@@ -1261,7 +1295,7 @@
   }
 
   window.GyojeokFB = { ready, loginError: () => redirectError, signIn, signInId, signOut, claimOwner, call, migrate, legacy, buildAllCards, buildDirectory, buildPhonebook, listPbUsers, addPbUser, editPbUser, setPbUser,
-    idEmail, isIdEmail, idOf, normId, createIdUser, changeIdPassword, listAppUsers, saveAppUser, calRelay,
+    idEmail, isIdEmail, idOf, normId, createIdUser, changeIdPassword, listAppUsers, saveAppUser, removeAppUser, calRelay,
     isIdLogin: () => !!(auth && auth.currentUser && isIdEmail(auth.currentUser.email)),
     hasLegacyToken: () => !!legacyToken, email: () => auth && auth.currentUser && auth.currentUser.email,
     fs: async () => { await load(); return { F, get db() { return db; }, get email() { return mail(); } }; },   // 재정 화면(finance.js)이 쓰는 통로 (캐시를 비운 뒤에도 새 db 를 보게)

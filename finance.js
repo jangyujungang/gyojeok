@@ -3197,14 +3197,16 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
           ${editing ? '' : f.login === 'google'
             ? `<tr><th>구글 이메일</th><td colspan="3"><input class="fi" data-email value="${esc(f.email)}" placeholder="example@gmail.com" style="width:260px" autocapitalize="none" spellcheck="false"></td></tr>`
             : `<tr><th>아이디</th><td><input class="fi" data-lid value="${esc(f.loginId)}" placeholder="예: 김재원" style="width:160px" autocapitalize="none" spellcheck="false"></td>
-               <th>처음 비밀번호</th><td><input class="fi" data-pw value="${esc(f.pw)}" style="width:120px" autocomplete="off"> <button class="fb fb-gray fb-sm" data-genpw>새로 만들기</button></td></tr>
+               <th>처음 비밀번호</th><td><input class="fi" data-pw value="${esc(f.pw)}" style="width:120px" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"> <button class="fb fb-gray fb-sm" data-genpw>새로 만들기</button></td></tr>
                <tr><td colspan="4" class="fin-muted" style="text-align:left">아이디는 한글 이름도 됩니다. 같은 이름이 있으면 ‘김재원2’처럼 정하세요. 비밀번호는 6자 이상이며, 그분이 로그인한 뒤 ‘비밀번호 바꾸기’에서 바꿀 수 있습니다.</td></tr>`}
           <tr><th>교적 권한</th><td colspan="3">${radios('fgj', GJ_ROLE, f.gyojeok)}</td></tr>
           <tr><th>재정 권한</th><td colspan="3">${radios('ffin', FIN_ROLE, f.finance)}</td></tr>
           <tr><th>사용</th><td colspan="3"><label class="fin-chk"><input type="checkbox" data-active ${f.active ? 'checked' : ''}> 사용 (끄면 바로 못 들어옵니다. 입력한 기록은 남습니다)</label></td></tr>
         </table>
-        <div class="fin-actions"><button class="fb fb-blue fb-big" data-save>${editing ? '고친 대로 저장' : f.login === 'id' ? '아이디 만들고 저장' : '저장'}</button>${editing ? ' <button class="fb fb-gray fb-big" data-new>새로 등록</button>' : ''}</div>
-        ${editing && f.login === 'id' ? `<div class="fin-note">비밀번호를 잊으셨으면: 담임목사도 남의 비밀번호는 바꿀 수 없습니다. 이 아이디의 <b>사용</b>을 끄고, <b>새로 등록</b>에서 새 아이디(예: ${esc(f.loginId)}2)를 만들어 드리세요. 입력해 둔 재정 기록은 그대로 남습니다.</div>` : ''}
+        <div class="fin-actions"><button class="fb fb-blue fb-big" data-save>${editing ? '고친 대로 저장' : f.login === 'id' ? '아이디 만들고 저장' : '저장'}</button>${editing ? ' <button class="fb fb-gray fb-big" data-new>새로 등록</button> <button class="fb fb-gray fb-big" data-del style="color:#b3261e">목록에서 지우기</button>' : ''}</div>
+        ${editing && f.login === 'id' ? `<div class="fin-note">비밀번호를 잊으셨으면: 담임목사도 남의 비밀번호는 바꿀 수 없습니다. 이 아이디의 <b>사용</b>을 끄고, <b>새로 등록</b>에서 새 아이디(예: ${esc(f.loginId)}2)를 만들어 드리세요. 입력해 둔 재정 기록은 그대로 남습니다.<br>
+          <b>같은 아이디로 다시 만들려면</b> ① 여기서 [목록에서 지우기] ② 파이어베이스 콘솔 → Authentication → 사용자에서 아래 주소를 찾아 ⋮ → <b>계정 삭제</b> ③ [새로 등록]에서 같은 아이디로 만들기.<br>
+          파이어베이스에 적힌 주소: <code style="user-select:all;word-break:break-all">${esc(f.id)}</code></div>` : ''}
         <div data-list>${listHtml()}</div>${footer()}`;
       bind();
     }
@@ -3268,6 +3270,19 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         finally { busy(false); }
       });
       $('[data-save]', m).addEventListener('click', save);
+      $('[data-del]', m)?.addEventListener('click', async () => {
+        const id = f.id, nm = f.name, isId = f.login === 'id';
+        if (!confirm(`${nm} 님을 사용자 목록에서 지울까요?\n지우면 바로 들어올 수 없습니다. 입력해 둔 재정 기록은 그대로 남습니다.`)) return;
+        busy(true);
+        try {
+          await FB.removeAppUser(id);
+          toast('지웠습니다');
+          if (isId) alert(`같은 아이디로 다시 만들려면, 파이어베이스 콘솔 → Authentication → 사용자에서 이 주소의 계정도 삭제해 주세요.\n\n${id}\n\n(삭제하지 않으면 '이미 만든 아이디'라고 나옵니다)`);
+          Object.assign(f, { id: '', name: '', memberId: '', login: 'id', email: '', loginId: '', pw: newPw(), gyojeok: '', finance: 'clerk', active: true });
+          await load(true);
+        } catch (e) { toast(denied(e) ? '지울 수 없습니다. 담임목사 계정으로 해 주세요' : e.message); }
+        finally { busy(false); }
+      });
     }
     async function save() {
       readForm();
@@ -3289,8 +3304,8 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
           if (!f.loginId) { toast('아이디를 정해 주세요'); return; }
           if (f.pw.length < 6) { toast('처음 비밀번호는 6자 이상으로 정해 주세요'); return; }
           if (rows.some(x => x.id === FB.idEmail(f.loginId))) { toast('이미 있는 아이디입니다. 다른 아이디를 정해 주세요 (예: ' + f.loginId + '2)'); return; }
-          const u = await FB.createIdUser(f.loginId, f.pw);
-          await FB.saveAppUser(u.email, { name: f.name, memberId: f.memberId, loginId: u.loginId, uid: u.uid, gyojeok: f.gyojeok, finance: f.finance, active: f.active });
+          // 계정을 만들고 곧바로 권한을 저장. 권한 저장이 실패하면 만든 계정을 되돌려 같은 아이디로 다시 만들 수 있게
+          const u = await FB.createIdUser(f.loginId, f.pw, 1, u => FB.saveAppUser(u.email, { name: f.name, memberId: f.memberId, loginId: u.loginId, uid: u.uid, gyojeok: f.gyojeok, finance: f.finance, active: f.active }));
           const what = [f.gyojeok ? '교적' : '', f.finance ? '재정' : ''].filter(Boolean).join('·');
           made = { name: f.name, slip: `[${O.churchName} 교적·재정 관리]\n주소: ${appUrl}\n아이디: ${u.loginId}\n처음 비밀번호: ${f.pw}\n쓸 수 있는 것: ${what}\n\n주소를 열고 ‘아이디로 로그인’에 넣으세요. 들어간 뒤 ‘비밀번호 바꾸기’에서 비밀번호를 꼭 바꿔 주세요.` };
         }
