@@ -192,6 +192,20 @@
       await F.reauthenticateWithCredential(u, F.EmailAuthProvider.credential(u.email, oldPw));
       await F.updatePassword(u, newPw);
     } catch (e) { throw pwError(e); }
+    // 교회 장부(appUsers)에 '처음 비밀번호를 바꿈'을 적어 둠 → 다른 기기에서도 안내가 뜨지 않음
+    const at = now();
+    lsSet('gj_pwok:' + u.uid, at);                  // 규칙을 아직 안 고쳤을 때를 위한 이 기기 표시
+    try { await F.updateDoc(auRef(u.email), { pwChangedAt: at }); if (myAU) myAU.pwChangedAt = at; }
+    catch (e) { console.warn('비밀번호 바꾼 날을 장부에 적지 못했습니다(보안 규칙 확인):', e); }
+  }
+  // 아이디로 들어온 분이 아직 처음 비밀번호를 쓰는지 (true 면 바꾸라는 안내를 띄움)
+  async function needPwChange() {
+    await load();
+    const u = auth.currentUser;
+    if (!u || !isIdEmail(u.email)) return false;
+    if (lsGet('gj_pwok:' + u.uid)) return false;
+    const au = await appUser();
+    return !!au && !au.pwChangedAt;
   }
 
   /* ---------- 사용자 권한 (appUsers) ---------- */
@@ -231,6 +245,7 @@
     const data = {
       name: String(row.name || '').trim(), memberId: String(row.memberId || ''), login: isIdEmail(email) ? 'id' : 'google',
       loginId: isIdEmail(email) ? (row.loginId || idOf(email)) : '', uid: String(row.uid || ''),
+      pwChangedAt: String(row.pwChangedAt || ''),          // 처음 비밀번호를 바꾼 때 (본인이 적음, 고칠 때도 그대로 둠)
       gyojeok: ['staff', 'viewer'].includes(row.gyojeok) ? row.gyojeok : '',
       finance: ['clerk', 'manager'].includes(row.finance) ? row.finance : '',
       active: row.active !== false, updatedAt: now(), updatedBy: mail()
@@ -1295,7 +1310,7 @@
   }
 
   window.GyojeokFB = { ready, loginError: () => redirectError, signIn, signInId, signOut, claimOwner, call, migrate, legacy, buildAllCards, buildDirectory, buildPhonebook, listPbUsers, addPbUser, editPbUser, setPbUser,
-    idEmail, isIdEmail, idOf, normId, createIdUser, changeIdPassword, listAppUsers, saveAppUser, removeAppUser, calRelay,
+    idEmail, isIdEmail, idOf, normId, createIdUser, changeIdPassword, needPwChange, listAppUsers, saveAppUser, removeAppUser, calRelay,
     isIdLogin: () => !!(auth && auth.currentUser && isIdEmail(auth.currentUser.email)),
     hasLegacyToken: () => !!legacyToken, email: () => auth && auth.currentUser && auth.currentUser.email,
     fs: async () => { await load(); return { F, get db() { return db; }, get email() { return mail(); } }; },   // 재정 화면(finance.js)이 쓰는 통로 (캐시를 비운 뒤에도 새 db 를 보게)

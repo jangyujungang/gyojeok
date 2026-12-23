@@ -369,6 +369,21 @@
     slimWatch();
     $('[data-menutoggle]').addEventListener('click', () => menuOpen(!$('.fin').classList.contains('menu-open')));
     boot();
+    pwNudge();
+  }
+  /* 처음 받은 비밀번호를 아직 쓰는 분께: 이름 아래 노란 안내 (바꿀 때까지 로그인할 때마다) */
+  const pwNoteOff = () => { const n = $('[data-pwnote]'); if (n) n.parentNode.removeChild(n); };
+  async function pwNudge() {
+    let need = false;
+    try { need = O.fb && O.fb.needPwChange ? await O.fb.needPwChange() : false; } catch (e) { need = false; }
+    let later = false; try { later = !!sessionStorage.getItem('gj_pwlater'); } catch (e) { /* 무시 */ }
+    if (!need || later) return;
+    const box = $('.fin-user'); if (!box || $('[data-pwnote]')) return;
+    box.insertAdjacentHTML('beforeend', `<div data-pwnote style="margin-top:10px;padding:12px;border-radius:10px;background:#fff6d6;border:2px solid #e0b100;color:#3a2e00;font-size:16px;line-height:1.5;text-align:left">
+        🔑 <b>처음 받은 비밀번호를 쓰고 계십니다.</b><br>다른 사람이 알 수 있는 비밀번호이니, 내 비밀번호로 바꿔 주세요.
+        <div style="display:flex;gap:8px;margin-top:8px"><button class="fb fb-blue" data-pwnow style="flex:1;font-size:16px;padding:10px">지금 바꾸기</button><button class="fb fb-gray" data-pwlater style="flex:1;font-size:16px;padding:10px">다음에</button></div></div>`);
+    $('[data-pwnow]').addEventListener('click', () => go('password'));
+    $('[data-pwlater]').addEventListener('click', () => { try { sessionStorage.setItem('gj_pwlater', '1'); } catch (e) { /* 무시 */ } pwNoteOff(); });
   }
   async function boot() {
     try { await loadBooks(); }
@@ -3340,7 +3355,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       if (a !== b) return toast('새 비밀번호가 서로 다릅니다');
       if (a.length < 6) return toast('새 비밀번호는 6자 이상으로 정해 주세요');
       busy(true);
-      try { await O.fb.changeIdPassword(o, a); toast('비밀번호를 바꿨습니다'); $$('input', m).forEach(i => { i.value = ''; }); }
+      try { await O.fb.changeIdPassword(o, a); toast('비밀번호를 바꿨습니다'); $$('input', m).forEach(i => { i.value = ''; }); pwNoteOff(); }
       catch (e) { toast(e.message); }
       finally { busy(false); }
     });
