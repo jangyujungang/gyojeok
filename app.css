@@ -1077,7 +1077,7 @@ main > :last-child { margin-bottom: 0; }
 .tone-grid .theme-btn { padding: 10px 2px; }
 
 /* 교회 스타일 · PC: 왼쪽에 교회 전경, 위에 메뉴 (교인앱·주보앱과 같은 짜임). 그림은 이 화면과 로그인 화면에서만 내려받음 */
-.side-info, .side-logo { display: none; }
+.side-info, .side-logo, .th-week { display: none; }
 @media screen and (min-width: 1000px) {
   :root[data-tone] { --side: clamp(18rem, 26vw, 25rem); }
   :root[data-tone] .app { padding: 4.2rem 0 24px var(--side); }
@@ -1120,4 +1120,24 @@ main > :last-child { margin-bottom: 0; }
 }
 @media (min-width: 1000px) {
   :root[data-tone] .login { justify-content: flex-end; padding-right: 8vw; background-image: image-set(url(icons/church/church.avif) type("image/avif"), url(icons/church/church.webp) type("image/webp")); background-position: 0 70%; }
+}
+
+/* 교회 스타일 · 휴대폰: 오늘 탭 맨 위에 전경 + 로고, 아래 탭은 교인앱처럼 알약 모양 */
+@media screen and (max-width: 999px) {
+  :root[data-tone] { --pic: min(74vw, 400px); --picy: 72%; }
+  :root[data-tone] [data-on="home"] .topbar { position: absolute; left: 0; right: 0; background: none; box-shadow: none; color: #231021; }
+  :root[data-tone] [data-on="home"] .topbar h1 { text-shadow: 0 0 8px rgba(255,255,255,.7); }
+  :root[data-theme][data-tone] [data-on="home"] .topbar :is(.fin-chip, .me-chip) { background: rgba(255,255,255,.92); color: #231021; border-color: transparent; }
+  :root[data-tone] [data-on="home"] main { padding-top: 0; }
+  :root[data-tone] .today-hero { margin: 0 -16px; max-width: none; border-radius: 0; box-shadow: none; padding: 0 18px 18px; position: relative; overflow: hidden; }
+  :root[data-tone] .today-hero::before { content: ""; display: block; height: calc(var(--pic) + env(safe-area-inset-top)); margin: 0 -18px 16px; background: #dcebf5 url(icons/church/church-720.webp) 50% var(--picy) / cover no-repeat; background-image: image-set(url(icons/church/church-720.avif) type("image/avif"), url(icons/church/church-720.webp) type("image/webp")); }
+  :root[data-theme="dark"][data-tone] .today-hero::before { filter: brightness(.72); }
+  :root[data-tone] .th-week { display: block; font-weight: 700; font-size: 1.05rem; margin-top: 4px; max-width: calc(100% - 5.4rem); }
+  :root[data-tone] .today-hero .side-logo { display: block; position: absolute; right: 0; top: calc(var(--pic) + env(safe-area-inset-top)); width: 5.4rem; height: 6rem; overflow: hidden; pointer-events: none; }
+  :root[data-tone] .today-hero .side-logo svg { position: absolute; left: 0; top: -2.2rem; width: 7.4rem; height: 7.4rem; }
+  :root[data-theme][data-tone] .nav { background: var(--card); border-top: 1px solid var(--line); box-shadow: none; }
+  :root[data-tone] .nav-in { padding: 6px 8px; gap: 4px; }
+  :root[data-theme][data-tone] .nav button { height: calc(var(--nav-h) - 12px); border-radius: 16px; color: var(--ink-2); opacity: 1; }
+  :root[data-theme][data-tone] .nav button.on { background: var(--primary); color: #fff; }
+  :root[data-tone] .nav button.on::after { display: none; }
 }
