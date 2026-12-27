@@ -500,6 +500,7 @@
       </div>`;
     $$('.nav button').forEach(b => b.addEventListener('click', () => go(b.dataset.view)));
     $('[data-fin]')?.addEventListener('click', () => openFinance());
+    juboTitles();
     renderView();
   }
   function go(view) {
@@ -3070,9 +3071,9 @@
       const now = themeNow;
       if (CLASSIC.includes(now)) store.set('gj_theme_classic', now);   // 클래식 색 기억
       const k = bt.dataset.stylePick === 'classic' ? (store.get('gj_theme_classic') || 'wine') : bt.dataset.stylePick;
-      store.set('gj_theme', k); applyTheme(k); renderView();
+      store.set('gj_theme', k); applyTheme(k); juboTitles(); renderView();
     }));
-    const pickTone = (key, val) => { store.set(key, val); applyTheme('church'); renderView(); };
+    const pickTone = (key, val) => { store.set(key, val); applyTheme('church'); juboTitles(); renderView(); };
     $$('[data-tone-pick]', v).forEach(bt => bt.addEventListener('click', () => pickTone('gj_tone', bt.dataset.tonePick)));
     $$('[data-bright-pick]', v).forEach(bt => bt.addEventListener('click', () => pickTone('gj_bright', bt.dataset.brightPick)));
     $$('[data-theme-pick]', v).forEach(bt => bt.addEventListener('click', () => {
@@ -3619,11 +3620,34 @@
   // 교회 로고 (교인앱·주보앱과 같은 그림, 늘 본래 색). PC 왼쪽 판에서만 보임
   const CHURCH_LOGO = '<span class="side-logo" aria-hidden="true"><svg viewBox="60 60 392 392"><defs><clipPath id="sideLogoClip"><circle cx="256" cy="256" r="196"/></clipPath></defs><circle cx="256" cy="256" r="196" fill="#00A0E9"/><g clip-path="url(#sideLogoClip)"><path d="M40 238H275V470H40z" fill="#fff"/><path d="M40 259H233L70 454H40z" fill="#920783"/><path d="M275 238V270L256 292V470H82z" fill="#920783"/></g></svg></span>';
   // PC 왼쪽 전경 아래의 날짜·절기 (교회 스타일의 넓은 화면에서만 보임)
-  function sideInfo() {
-    const d = new Date(Date.now() + 9 * 36e5), s = seasonNow();
-    return `<b>${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${'일월화수목금토'[d.getUTCDay()]}요일</b><span>${s.n}</span>`;
+  const ORD = ['첫', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟', '아홉', '열', '열한', '열두', '열셋', '열넷', '열다섯', '열여섯', '열일곱', '열여덟'];
+  // 그 날이 든 주의 이름. 주일: '성탄절 첫째주일', 평일: '성탄절 첫째주간'
+  function weekName(t) {
+    const day = 864e5, at = x => Date.parse(x + 'T00:00:00Z'), now = at(t), dow = new Date(now).getUTCDay(), s = seasonNow(t), y = +t.slice(0, 4);
+    const start = at([y - 1, y, y + 1].flatMap(seasonsOf).filter(x => x.d <= t).pop().d), first = start + (7 - new Date(start).getUTCDay()) % 7 * day, sun = now - dow * day;
+    if (sun < first) return s.n;                                                   // 성탄절 당일부터 첫 주일 전까지
+    const n = Math.round((sun - first) / (7 * day));
+    if (!n && !dow && s.n === '부활절') return '부활주일';
+    if (!n && !dow && s.n === '성령강림절') return '성령강림주일';
+    return `${s.n} ${ORD[n] || n + 1 + '번'}째${dow ? '주간' : '주일'}`;
   }
-  const churchAgain = () => { if (themeNow === 'church') applyTheme('church'); const x = $('.side-info'); if (x) x.innerHTML = sideInfo(); };
+  function sideInfo() {
+    const d = new Date(Date.now() + 9 * 36e5), t = d.toISOString().slice(0, 10);
+    const names = String(((store.get('gj_jubo') || {}).t || {})[t] || weekName(t)).split('/').map(x => x.trim()).filter(Boolean);
+    return `<b>${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${'일월화수목금토'[d.getUTCDay()]}요일</b>${names.map(x => `<span>${esc(x)}</span>`).join('')}`;
+  }
+  // 주보에 적힌 주일 이름(송년주일 등). 공개된 주보 저장본에서 이름만 읽음. 세 시간에 한 번, 이 판이 보이는 PC에서만
+  async function juboTitles() {
+    const c = store.get('gj_jubo');
+    if (themeNow !== 'church' || innerWidth < 1000 || (c && Date.now() - c.at < 3 * 36e5)) return;
+    try {
+      const j = await (await fetch('https://jangyu-church.github.io/jjc-app/jubo-data/latest.json', { credentials: 'omit', referrerPolicy: 'no-referrer' })).json(), m = {};
+      (j.weeks || []).concat(j.week || []).forEach(w => { if (w && w.date && w.title) m[String(w.date).slice(0, 10)] = String(w.title); });
+      store.set('gj_jubo', { at: Date.now(), t: m });
+      const x = $('.side-info'); if (x) x.innerHTML = sideInfo();
+    } catch (e) { /* 못 읽으면 계산한 이름 그대로 */ }
+  }
+  const churchAgain = () => { if (themeNow === 'church') applyTheme('church'); const x = $('.side-info'); if (x) x.innerHTML = sideInfo(); juboTitles(); };
   if (sysDark && sysDark.addEventListener) sysDark.addEventListener('change', churchAgain);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) churchAgain(); });      // 켜 둔 채 절기가 바뀐 날
   try { const qt = new URLSearchParams(location.search).get('theme'); if (qt) store.set('gj_theme', qt); } catch (e) { /* 무시 */ }   // ?theme=pop 으로 바로 바꿔 보기
