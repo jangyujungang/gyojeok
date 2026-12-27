@@ -439,8 +439,8 @@ h2.sec .ttl, h2.sec .count { white-space: nowrap; }
 .bd-name { flex: 1; min-width: 0; font-weight: 800; font-size: 1.08rem; }
 .bd-name .muted { font-weight: 600; font-size: .9rem; }
 .bd-age { flex: none; font-size: .9rem; font-weight: 600; }
-.up-d { width: 68px; flex: none; font-weight: 800; color: var(--primary); white-space: nowrap; }
-.up-t { width: 48px; flex: none; color: var(--ink-2); font-weight: 600; }
+.up-d { min-width: 5.2em; flex: none; font-weight: 800; color: var(--primary); white-space: nowrap; }
+.up-t { min-width: 48px; flex: none; white-space: nowrap; color: var(--ink-2); font-weight: 600; }
 .up-n { flex: 1; min-width: 0; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .up-k { flex: none; font-size: .85rem; }
 
@@ -1142,6 +1142,11 @@ main > :last-child { margin-bottom: 0; }
   :root[data-theme][data-tone] .nav button { height: calc(var(--nav-h) - 12px); border-radius: 16px; color: var(--ink-2); opacity: 1; }
   :root[data-theme][data-tone] .nav button.on { background: var(--primary); color: #fff; }
   :root[data-tone] .nav button.on::after { display: none; }
+}
+/* 화면을 올리면 전경만 사라지고 날짜·로고 칸은 맨 위에 남음 (전경 높이만큼 위로 나간 자리에 붙음). 눕힌 폰처럼 낮은 화면은 내용 자리가 모자라 그대로 둠 */
+@media screen and (max-width: 959px) and (min-height: 540px) {
+  :root[data-tone] .today-hero { position: sticky; top: calc(var(--pic) * -1); z-index: 10; }
+  :root[data-tone]:has([data-on="home"]) { scroll-padding: 15rem 0 calc(var(--nav-h) + 1rem); }
 }
 @media screen and (min-width: 600px) and (max-width: 959px) {
   :root[data-tone] .today-hero::before { background-image: image-set(url(icons/church/church.avif) type("image/avif"), url(icons/church/church.webp) type("image/webp")); }

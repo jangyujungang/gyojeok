@@ -689,7 +689,9 @@
     $$('[data-go]', v).forEach(b => b.addEventListener('click', () => {
       if (b.dataset.go === 'bday' && !S.bdayOpen) { S.bdayOpen = true; renderView(); v = $('#view'); }
       const el = $('#sec-' + b.dataset.go, v);
-      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 90, behavior: 'smooth' });
+      // 날짜·로고 칸이 위에 붙어 있는 화면이면 그 높이만큼 아래에 맞춤
+      const hero = $('.today-hero', v), hs = getComputedStyle(hero), gap = hs.position === 'sticky' ? hero.offsetHeight + parseFloat(hs.top) + 10 : 90;
+      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - gap, behavior: 'smooth' });
     }));
     $('[data-newvisit]', v).addEventListener('click', () => openVisitForm(null, { date: t }));
     bindVisitCards(v);
