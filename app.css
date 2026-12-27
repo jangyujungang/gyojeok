@@ -1097,8 +1097,8 @@ main > :last-child { margin-bottom: 0; }
   :root[data-tone] .topbar { overflow: hidden; }
   :root[data-tone] .topbar h1 small { display: block; margin: 0; font-size: 1rem; }
   /* 로고: 색 판의 오른쪽 위에 걸쳐 잘림 (전경 위로는 올라가지 않음) */
-  :root[data-tone] .side-logo { display: block; height: 0; position: relative; clip-path: inset(0 0 -9rem 0); }
-  :root[data-tone] .side-logo svg { position: absolute; right: -3.4rem; top: -3rem; width: 9rem; height: 9rem; }
+  :root[data-tone] .topbar .side-logo { display: block; height: 0; position: relative; clip-path: inset(0 0 -9rem 0); }
+  :root[data-tone] .topbar .side-logo svg { position: absolute; right: -3.4rem; top: -3rem; width: 9rem; height: 9rem; }
   :root[data-tone] :is(.side-info, .topbar-in) { position: relative; z-index: 1; }
   :root[data-theme][data-tone] .nav { left: var(--side); top: 0; bottom: auto; padding: 0; background: var(--card); color: var(--ink); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; }
   :root[data-tone] .nav-in { display: flex; gap: 4px; height: 4.2rem; align-items: center; padding: 0 16px; }
@@ -1140,4 +1140,7 @@ main > :last-child { margin-bottom: 0; }
   :root[data-theme][data-tone] .nav button { height: calc(var(--nav-h) - 12px); border-radius: 16px; color: var(--ink-2); opacity: 1; }
   :root[data-theme][data-tone] .nav button.on { background: var(--primary); color: #fff; }
   :root[data-tone] .nav button.on::after { display: none; }
+}
+@media screen and (min-width: 900px) and (max-width: 999px) {
+  :root[data-tone] [data-on="home"] .topbar-in { padding-left: 18px; padding-right: 18px; }
 }
