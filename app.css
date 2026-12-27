@@ -286,7 +286,7 @@ h2.sec .grow { flex: 1; }
 .vlist { display: grid; gap: 10px; }
 .vcard { padding: 16px; display: grid; gap: 10px; }
 .vcard .vtop { display: flex; gap: 14px; align-items: center; cursor: pointer; }
-.vcard .vtime { font-size: 1.25rem; font-weight: 800; color: var(--primary); width: 66px; flex: none; }
+.vcard .vtime { font-size: 1.25rem; font-weight: 800; color: var(--primary); min-width: 66px; white-space: nowrap; flex: none; }
 .vcard .vtitle { font-size: 1.2rem; font-weight: 800; }
 .vcard .vsub { color: var(--ink-3); font-size: .92rem; }
 .vcard .vmain { flex: 1; min-width: 0; }
@@ -392,7 +392,7 @@ h2.sec .ttl, h2.sec .count { white-space: nowrap; }
 @media (max-width: 400px) {
   .cal-head h3 { font-size: 1.15rem; }
   .cal-head .iconbtn { min-width: 44px; padding: 0 6px; }
-  .vcard .vtime { width: auto; font-size: 1.05rem; }
+  .vcard .vtime { min-width: 0; font-size: 1.05rem; }
   .vcard .vtop { gap: 10px; }
   .stop { gap: 10px; padding: 12px; }
   .stop .num { width: 34px; height: 34px; font-size: 1rem; }
@@ -1078,11 +1078,11 @@ main > :last-child { margin-bottom: 0; }
 
 /* 교회 스타일 · PC: 왼쪽에 교회 전경, 위에 메뉴 (교인앱·주보앱과 같은 짜임). 그림은 이 화면과 로그인 화면에서만 내려받음 */
 .side-info, .side-logo, .th-week { display: none; }
-@media screen and (min-width: 1000px) {
+@media screen and (min-width: 960px) {
   :root[data-tone] { --side: clamp(18rem, 26vw, 25rem); }
   :root[data-tone] .app { padding: 4.2rem 0 24px var(--side); }
   :root[data-tone] .topbar { position: fixed; left: 0; top: 0; bottom: 0; width: var(--side); padding: 0; display: flex; flex-direction: column; border-radius: 0; box-shadow: none; }
-  :root[data-tone] .topbar::before { content: ""; flex: 1 1 0; min-height: 0; background: #dcebf5 url(icons/church/church.webp) 50% 100% / cover no-repeat; background-image: image-set(url(icons/church/church.avif) type("image/avif"), url(icons/church/church.webp) type("image/webp")); }
+  :root[data-tone] .topbar::before { content: ""; flex: 1 1 0; min-height: 0; background: #dcebf5 url(icons/church/church.webp) 50% max(100%, calc(var(--side) * -.1)) / cover no-repeat; background-image: image-set(url(icons/church/church.avif) type("image/avif"), url(icons/church/church.webp) type("image/webp")); }
   :root[data-theme="dark"][data-tone] .topbar::before { filter: brightness(.72); }
   :root[data-tone] .topbar-in { order: 2; width: 100%; max-width: none; margin: 0; padding: 0 1.4rem 1.3rem; }
   :root[data-tone] .topbar-in .fin-chip { margin-left: 0; order: 1; }
@@ -1118,13 +1118,15 @@ main > :last-child { margin-bottom: 0; }
   :root[data-tone] .login .logo { display: none; }
   :root[data-tone] .login { padding-top: 62vw; }
 }
-@media (min-width: 1000px) {
+@media (min-width: 960px) {
   :root[data-tone] .login { justify-content: flex-end; padding-right: 8vw; background-image: image-set(url(icons/church/church.avif) type("image/avif"), url(icons/church/church.webp) type("image/webp")); background-position: 0 70%; }
 }
 
 /* 교회 스타일 · 휴대폰: 오늘 탭 맨 위에 전경 + 로고, 아래 탭은 교인앱처럼 알약 모양 */
-@media screen and (max-width: 999px) {
-  :root[data-tone] { --pic: min(74vw, 400px); --picy: 72%; }
+@media screen and (max-width: 959px) {
+  /* 그림은 화면 폭에 맞춰 커지고, 모자라면 아래쪽부터 줄어듦. --picy: 지붕(그림 폭의 14.3% 높이)과 십자가가 늘 위쪽 단추 아래에 남도록 하늘만 줄임 */
+  :root[data-tone] { --pic: min(77vw, 56vh); --picy: max(100%, min(0px, calc(76px + env(safe-area-inset-top) - 14.3vw))); }
+  :root[data-tone] [data-on="home"] :is(main, .topbar-in) { max-width: none; }
   :root[data-tone] [data-on="home"] .topbar { position: absolute; left: 0; right: 0; background: none; box-shadow: none; color: #231021; }
   :root[data-tone] [data-on="home"] .topbar h1 { text-shadow: 0 0 8px rgba(255,255,255,.7); }
   :root[data-theme][data-tone] [data-on="home"] .topbar :is(.fin-chip, .me-chip) { background: rgba(255,255,255,.92); color: #231021; border-color: transparent; }
@@ -1141,6 +1143,6 @@ main > :last-child { margin-bottom: 0; }
   :root[data-theme][data-tone] .nav button.on { background: var(--primary); color: #fff; }
   :root[data-tone] .nav button.on::after { display: none; }
 }
-@media screen and (min-width: 900px) and (max-width: 999px) {
-  :root[data-tone] [data-on="home"] .topbar-in { padding-left: 18px; padding-right: 18px; }
+@media screen and (min-width: 600px) and (max-width: 959px) {
+  :root[data-tone] .today-hero::before { background-image: image-set(url(icons/church/church.avif) type("image/avif"), url(icons/church/church.webp) type("image/webp")); }
 }
