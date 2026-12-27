@@ -491,7 +491,7 @@
           <h1>${esc(S.settings.churchName)}<small>교적·재정</small></h1>
           ${S.me && S.me.finRole ? `<button class="fin-chip" data-fin title="재정 관리 열기">${icon('wallet')}<span>재정</span></button>` : ''}
           ${DEMO ? '<span class="demo-badge">데모</span>' : `<span class="me-chip">${esc(S.me.name)}</span>`}
-        </div></header>
+        </div><div class="side-info">${sideInfo()}</div></header>
         <main id="view"></main>
         <nav class="nav"><div class="nav-in">
           ${[['home', 'home', '오늘'], ['members', 'users', '교인'], ['visits', 'cal', '심방'], ['map', 'map', '동선'], ['settings', 'sliders', '설정']]
@@ -3067,11 +3067,14 @@
     // 파이어베이스: 교적·재정 권한을 한 화면(재정 → 사용자 권한 관리)에서
     $('[data-users]', v)?.addEventListener('click', () => { if (FIRE) openFinance(S.me, 'roles'); else openUsers(); });
     $$('[data-style-pick]', v).forEach(bt => bt.addEventListener('click', () => {
-      const now = document.documentElement.dataset.theme;
+      const now = themeNow;
       if (CLASSIC.includes(now)) store.set('gj_theme_classic', now);   // 클래식 색 기억
       const k = bt.dataset.stylePick === 'classic' ? (store.get('gj_theme_classic') || 'wine') : bt.dataset.stylePick;
       store.set('gj_theme', k); applyTheme(k); renderView();
     }));
+    const pickTone = (key, val) => { store.set(key, val); applyTheme('church'); renderView(); };
+    $$('[data-tone-pick]', v).forEach(bt => bt.addEventListener('click', () => pickTone('gj_tone', bt.dataset.tonePick)));
+    $$('[data-bright-pick]', v).forEach(bt => bt.addEventListener('click', () => pickTone('gj_bright', bt.dataset.brightPick)));
     $$('[data-theme-pick]', v).forEach(bt => bt.addEventListener('click', () => {
       store.set('gj_theme', bt.dataset.themePick); store.set('gj_theme_classic', bt.dataset.themePick); applyTheme(bt.dataset.themePick); renderView();
     }));
@@ -3582,35 +3585,77 @@
   }
 
   /* ---------- 화면 테마 (기기마다 저장) ---------- */
-  const THEMES = [['navy', '기본', '#24477a'], ['forest', '숲', '#2f6b4f'], ['wine', '와인', '#7a2f45'], ['dark', '어두운 화면', '#1c222c'], ['pop', '산뜻', '#1d4fb8'], ['sky', '하늘', '#ffffff'], ['sun', '햇살', '#ffffff']];
-  function applyTheme(t) {
-    const th = THEMES.some(x => x[0] === t) ? t : 'navy';
-    document.documentElement.dataset.theme = th;
-    const meta = $('meta[name=theme-color]');
-    if (meta) meta.setAttribute('content', th === 'dark' ? '#151a22' : THEMES.find(x => x[0] === th)[2]);
+  const THEMES = [['navy', '기본', '#24477a'], ['forest', '숲', '#2f6b4f'], ['wine', '와인', '#7a2f45'], ['dark', '어두운 화면', '#1c222c'], ['pop', '산뜻', '#1d4fb8'], ['sky', '하늘', '#ffffff'], ['sun', '햇살', '#ffffff'], ['church', '교회', '#6A0A60']];
+  // 교회 스타일: 교인앱·주보앱·목회일정 앱과 같은 색. 절기 날짜 규칙도 교인앱 app.js 와 같음 (한쪽을 고치면 함께 고칠 것)
+  const TONES = [['plum', '교회색', '#6A0A60'], ['lamp', '등불', '#3B8DE0'], ['sky', '하늘', '#0A5C97'], ['forest', '숲', '#17563D'], ['sunset', '노을', '#A23B27']];
+  const HUE = { '주현절': 'grn', '사순절': 'vio', '부활절': 'gold', '성령강림절': 'red', '창조절': 'grn', '대림절': 'vio', '성탄절': 'gold' }, HUE_NAME = { vio: '보라', gold: '금색', red: '빨강', grn: '초록' };
+  function seasonsOf(y) {
+    const a = y % 19, b = y / 100 | 0, c = y % 100, h = (19 * a + b - (b >> 2) - ((b - ((b + 8) / 25 | 0) + 1) / 3 | 0) + 15) % 30, l = (32 + 2 * (b % 4) + 2 * (c >> 2) - h - c % 4) % 7, m = (a + 11 * h + 22 * l) / 451 | 0, n = h + l - 7 * m + 114;
+    const D = (mm, d) => new Date(Date.UTC(y, mm - 1, d)), go = (d, k) => new Date(+d + k * 864e5), sun = d => go(d, (7 - d.getUTCDay()) % 7), e = D(n / 31 | 0, n % 31 + 1);
+    return [['주현절', sun(D(1, 6))], ['사순절', go(e, -42)], ['부활절', e], ['성령강림절', go(e, 49)], ['창조절', sun(D(9, 1))], ['대림절', sun(D(11, 27))], ['성탄절', D(12, 25)]].map(x => ({ n: x[0], d: x[1].toISOString().slice(0, 10) }));
   }
+  function seasonNow(t = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10)) {
+    const y = +t.slice(0, 4), l = [y - 1, y, y + 1].flatMap(seasonsOf), k = l.filter(x => x.d <= t).length;
+    return { n: l[k - 1].n, hue: HUE[l[k - 1].n], next: l[k] };
+  }
+  const tonePick = () => { const t = store.get('gj_tone'); return TONES.some(x => x[0] === t) ? t : 'season'; };
+  const brightPick = () => { const b = store.get('gj_bright'); return b === 'light' || b === 'dark' ? b : 'auto'; };
+  const sysDark = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+  let themeNow = 'navy';                       // 고른 스타일 (교회 스타일의 어두운 화면은 data-theme 이 dark 라 따로 기억)
+  function applyTheme(t) {
+    const th = THEMES.some(x => x[0] === t) ? t : 'navy', d = document.documentElement;
+    themeNow = th;
+    let bar = th === 'dark' ? '#151a22' : THEMES.find(x => x[0] === th)[2];
+    if (th === 'church') {
+      const dark = brightPick() === 'dark' || (brightPick() === 'auto' && !!sysDark && sysDark.matches);
+      const tone = tonePick() === 'season' ? 's-' + seasonNow().hue : tonePick();
+      d.setAttribute('data-theme', dark ? 'dark' : 'church'); d.setAttribute('data-tone', tone);
+      bar = getComputedStyle(d).getPropertyValue('--hero-a').trim() || bar;
+      store.set('gj_church_last', [dark ? 'dark' : 'church', tone, bar]);      // 다음에 열 때 첫 순간부터 이 색 (index.html)
+    } else { d.setAttribute('data-theme', th); d.removeAttribute('data-tone'); }
+    const meta = $('meta[name=theme-color]');
+    if (meta) meta.setAttribute('content', bar);
+  }
+  // PC 왼쪽 전경 아래의 날짜·절기 (교회 스타일의 넓은 화면에서만 보임)
+  function sideInfo() {
+    const d = new Date(Date.now() + 9 * 36e5), s = seasonNow();
+    return `<b>${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${'일월화수목금토'[d.getUTCDay()]}요일</b><span>${s.n}</span>`;
+  }
+  const churchAgain = () => { if (themeNow === 'church') applyTheme('church'); const x = $('.side-info'); if (x) x.innerHTML = sideInfo(); };
+  if (sysDark && sysDark.addEventListener) sysDark.addEventListener('change', churchAgain);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) churchAgain(); });      // 켜 둔 채 절기가 바뀐 날
   try { const qt = new URLSearchParams(location.search).get('theme'); if (qt) store.set('gj_theme', qt); } catch (e) { /* 무시 */ }   // ?theme=pop 으로 바로 바꿔 보기
   applyTheme(store.get('gj_theme'));
   // 스타일 4칸: 클래식(지금까지 모양, 색 4가지) · 산뜻 · 그리고 앞으로 넣을 두 칸
   const STYLES = [
+    { k: 'church', l: '교회', d: '교인앱·주보앱과 같은 색, 절기 따라 자동', sw: ['#5F2EA0', '#FFD24D', '#B3241B', '#256E2A'] },
     { k: 'classic', l: '클래식', d: '지금까지 쓰던 모양', sw: ['#7a2f45', '#24477a', '#2f6b4f'] },
     { k: 'pop', l: '산뜻', d: '파랑·분홍, 둥근 알약 단추', sw: ['#1d4fb8', '#ffb3c7', '#1fc79a'] },
     { k: 'sky', l: '하늘', d: '흰 바탕, 하늘색 그라데이션', sw: ['#8fd6fb', '#5a8fe0', '#b4f7e2'] },
     { k: 'sun', l: '햇살', d: '흰 바탕, 겨자빛 노랑', sw: ['#f9c51c', '#e8462c', '#262626'] }
   ];
   const CLASSIC = ['navy', 'forest', 'wine', 'dark'];
+  function churchPick() {
+    const s = seasonNow(), t = tonePick(), b = brightPick(), [, mm, dd] = s.next.d.split('-').map(Number);
+    return `<div class="legend" style="font-size:1rem;margin-top:4px">색</div>
+      <button class="theme-btn szn ${t === 'season' ? 'on' : ''}" data-tone-pick="season"><span class="sw"></span><span>절기 따라<small>지금은 ${s.n} ${HUE_NAME[s.hue]} · ${mm}월 ${dd}일부터 ${s.next.n}</small></span></button>
+      <div class="tone-grid">${TONES.map(([k, l, c]) => `<button class="theme-btn ${t === k ? 'on' : ''}" data-tone-pick="${k}"><span class="sw" style="background:${c}"></span><span>${l}</span></button>`).join('')}</div>
+      <div class="legend" style="font-size:1rem;margin-top:4px">밝기</div>
+      <div class="seg3">${[['auto', '기기 따라'], ['light', '밝게'], ['dark', '어둡게']].map(([k, l]) => `<button class="theme-btn ${b === k ? 'on' : ''}" data-bright-pick="${k}">${l}</button>`).join('')}</div>`;
+  }
   function themeCard() {
-    const cur = document.documentElement.dataset.theme || 'navy';
+    const cur = themeNow;
     const isClassic = CLASSIC.includes(cur);
     const styleOf = isClassic ? 'classic' : cur;
     return `<div class="card fieldset" style="margin-bottom:16px">
       <div class="legend">${icon('sliders')} 화면 스타일</div>
-      <div class="style-grid">${STYLES.map(st => `<button class="style-btn ${st.k && styleOf === st.k ? 'on' : ''}" ${st.k ? `data-style-pick="${st.k}"` : 'disabled'}>
+      <div class="style-grid">${STYLES.map(st => `<button class="style-btn ${st.k === 'church' ? 'wide ' : ''}${st.k && styleOf === st.k ? 'on' : ''}" ${st.k ? `data-style-pick="${st.k}"` : 'disabled'}>
         <span class="sws">${st.sw.length ? st.sw.map(c => `<i style="background:${c}"></i>`).join('') : '<i class="none"></i>'}</span>
         <b>${st.l}</b><small>${st.d}</small></button>`).join('')}</div>
       ${isClassic ? `<div class="legend" style="font-size:1rem;margin-top:4px">클래식 색</div>
       <div class="theme-grid">${THEMES.filter(x => CLASSIC.includes(x[0])).map(([k, l, c]) => `<button class="theme-btn ${cur === k ? 'on' : ''}" data-theme-pick="${k}">
         <span class="sw" style="background:${c}"></span><span>${l}</span></button>`).join('')}</div>` : ''}
+      ${cur === 'church' ? churchPick() : ''}
       <div class="tip">스타일은 이 기기에만 적용됩니다.</div>
     </div>`;
   }

@@ -10,6 +10,8 @@
     try {
       var t = JSON.parse(localStorage.getItem('gj_theme')) || 'navy';
       var c = { navy: '#24477a', forest: '#2f6b4f', wine: '#7a2f45', dark: '#151a22' }[t];
+      var l = t === 'church' && JSON.parse(localStorage.getItem('gj_church_last'));
+      if (l) { t = l[0]; c = l[2]; document.documentElement.setAttribute('data-tone', l[1]); }
       if (c) { document.documentElement.setAttribute('data-theme', t); document.querySelector('meta[name=theme-color]').setAttribute('content', c); }
     } catch (e) {}
   </script>
@@ -23,7 +25,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="app.css?v=144">
+  <link rel="stylesheet" href="app.css?v=145">
 </head>
 <body>
   <div id="root">
@@ -32,8 +34,8 @@
   <div id="sheets"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="busy" hidden><div class="spinner"></div></div>
-  <script src="config.js?v=144"></script>
-  <script src="fb.js?v=144"></script>
-  <script src="app.js?v=144"></script>
+  <script src="config.js?v=145"></script>
+  <script src="fb.js?v=145"></script>
+  <script src="app.js?v=145"></script>
 </body>
 </html>

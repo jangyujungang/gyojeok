@@ -1038,3 +1038,78 @@ main > :last-child { margin-bottom: 0; }
 .pw-eye.on { opacity: 1; }
 .pw-eye.on::before { --eye: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M3 3l18 18'/%3E%3C/svg%3E"); }
 .pw-eye:focus-visible { outline: 2px solid currentColor; outline-offset: -8px; border-radius: 12px; }
+
+/* ====================== 스타일: 교회 (church) — 교인앱·주보앱과 같은 색 ======================
+   data-tone 이 색. 어두운 화면은 data-theme="dark" 에 data-tone 을 함께 붙여 색만 덮어씀. 값은 교인앱 app.css 와 같음 */
+:root[data-theme="church"][data-tone="plum"] { --hero-a: #6A0A60; --hero-b: #6A0A60; --hero-ink: #FFFFFF; --primary: #6A0A60; --primary-2: #F6E7F3; --bg: #F7F2F6; --card: #FFFFFF; --card-2: #F7F2F6; --soft: #F1E9EF; --ink: #231021; --ink-2: #6A5967; --ink-3: #6A5967; --line: #E8DDE6; --line-strong: #EEE4EC; }
+:root[data-theme="church"][data-tone="lamp"] { --hero-a: #3B8DE0; --hero-b: #5B7FEA; --hero-ink: #FFFFFF; --primary: #2B78C2; --primary-2: #E3EFFC; --bg: #F1F7FF; --card: #FFFFFF; --card-2: #F1F7FF; --soft: #EEF1F6; --ink: #1B1F2A; --ink-2: #5F6878; --ink-3: #5F6878; --line: #E3E8F0; --line-strong: #E3EEFB; }
+:root[data-theme="church"][data-tone="sky"] { --hero-a: #0A5C97; --hero-b: #0A5C97; --hero-ink: #FFFFFF; --primary: #0A5C97; --primary-2: #E3F1FB; --bg: #F1F6FA; --card: #FFFFFF; --card-2: #F1F6FA; --soft: #E8F0F6; --ink: #0D2233; --ink-2: #53677A; --ink-3: #53677A; --line: #D9E4EC; --line-strong: #E2EDF5; }
+:root[data-theme="church"][data-tone="forest"] { --hero-a: #17563D; --hero-b: #17563D; --hero-ink: #FFFFFF; --primary: #17563D; --primary-2: #E2F2E9; --bg: #F1F7F3; --card: #FFFFFF; --card-2: #F1F7F3; --soft: #E7F0EA; --ink: #0F2419; --ink-2: #53685C; --ink-3: #53685C; --line: #D8E5DD; --line-strong: #E1EDE6; --accent: #2f7d9a; --accent-2: #e2f1f6; }
+:root[data-theme="church"][data-tone="sunset"] { --hero-a: #A23B27; --hero-b: #A23B27; --hero-ink: #FFFFFF; --primary: #A23B27; --primary-2: #FBE9E3; --bg: #FBF4F1; --card: #FFFFFF; --card-2: #FBF4F1; --soft: #F5EAE5; --ink: #2E130C; --ink-2: #745A51; --ink-3: #745A51; --line: #EDDDD6; --line-strong: #F4E5DF; }
+:root[data-theme="church"][data-tone="s-vio"] { --hero-a: #4F2A8C; --hero-b: #4F2A8C; --hero-ink: #FFFFFF; --primary: #5F2EA0; --primary-2: #EDE4FC; --bg: #F6F2FC; --card: #FFFFFF; --card-2: #F6F2FC; --soft: #F0EBF7; --ink: #1E1430; --ink-2: #645A75; --ink-3: #645A75; --line: #E2DAEE; --line-strong: #EAE2F6; }
+:root[data-theme="church"][data-tone="s-gold"] { --hero-a: #FFD24D; --hero-b: #FFD24D; --hero-ink: #2E2300; --primary: #7D5700; --primary-2: #FFF0C4; --bg: #FBF7EC; --card: #FFFFFF; --card-2: #FBF7EC; --soft: #F5F0E3; --ink: #261E0A; --ink-2: #6B614A; --ink-3: #6B614A; --line: #E9E1CD; --line-strong: #F3EBD6; }
+:root[data-theme="church"][data-tone="s-red"] { --hero-a: #B3241B; --hero-b: #B3241B; --hero-ink: #FFFFFF; --primary: #B3241B; --primary-2: #FCE5E2; --bg: #FCF4F3; --card: #FFFFFF; --card-2: #FCF4F3; --soft: #F7ECEA; --ink: #2C1210; --ink-2: #74595A; --ink-3: #74595A; --line: #EFDCDA; --line-strong: #F6E4E2; }
+:root[data-theme="church"][data-tone="s-grn"] { --hero-a: #256E2A; --hero-b: #256E2A; --hero-ink: #FFFFFF; --primary: #256E2A; --primary-2: #E1F3DF; --bg: #F2F8F1; --card: #FFFFFF; --card-2: #F2F8F1; --soft: #E9F2E7; --ink: #122413; --ink-2: #546854; --ink-3: #546854; --line: #DAE7D8; --line-strong: #E2EEE0; --accent: #2f7d9a; --accent-2: #e2f1f6; }
+:root[data-theme="dark"][data-tone="plum"] { --hero-a: #430A3D; --hero-b: #430A3D; --hero-ink: #FFFFFF; --primary: #b04aa5; --primary-2: #3A2136; --bg: #151014; --card: #1D161C; --card-2: #221A21; --soft: #2B2229; --ink: #F6EEF4; --ink-2: #F6EEF4; --ink-3: #B5A3B1; --line: #372B35; --line-strong: #372B35; }
+:root[data-theme="dark"][data-tone="lamp"] { --hero-a: #2C6DB3; --hero-b: #4660C4; --hero-ink: #FFFFFF; --primary: #3b82cf; --primary-2: #1F3247; --bg: #14161C; --card: #1E222B; --card-2: #1E222B; --soft: #2A303B; --ink: #EEF1F6; --ink-2: #EEF1F6; --ink-3: #9AA4B5; --line: #2E3440; --line-strong: #2E3440; }
+:root[data-theme="dark"][data-tone="sky"] { --hero-a: #0A3B60; --hero-b: #0A3B60; --hero-ink: #FFFFFF; --primary: #2f83bb; --primary-2: #16344A; --bg: #0F1418; --card: #141C22; --card-2: #19222A; --soft: #1F2A33; --ink: #EDF4F9; --ink-2: #EDF4F9; --ink-3: #9DB0BF; --line: #26343F; --line-strong: #26343F; }
+:root[data-theme="dark"][data-tone="forest"] { --hero-a: #0F3B29; --hero-b: #0F3B29; --hero-ink: #FFFFFF; --primary: #2f8a62; --primary-2: #173B2A; --bg: #0F1512; --card: #141C18; --card-2: #18221C; --soft: #1E2A23; --ink: #EDF6F1; --ink-2: #EDF6F1; --ink-3: #9FB4A9; --line: #26362D; --line-strong: #26362D; }
+:root[data-theme="dark"][data-tone="sunset"] { --hero-a: #6B2517; --hero-b: #6B2517; --hero-ink: #FFFFFF; --primary: #cc5a40; --primary-2: #43241B; --bg: #17110F; --card: #1F1714; --card-2: #251B18; --soft: #2D211D; --ink: #FAF0EC; --ink-2: #FAF0EC; --ink-3: #BDA79F; --line: #3B2B26; --line-strong: #3B2B26; }
+:root[data-theme="dark"][data-tone="s-vio"] { --hero-a: #3A1E69; --hero-b: #3A1E69; --hero-ink: #FFFFFF; --primary: #8a63cf; --primary-2: #34264D; --bg: #131018; --card: #1A1622; --card-2: #1F1A28; --soft: #282133; --ink: #F3EFFA; --ink-2: #F3EFFA; --ink-3: #ABA1BC; --line: #342C42; --line-strong: #342C42; }
+:root[data-theme="dark"][data-tone="s-gold"] { --hero-a: #5A4300; --hero-b: #5A4300; --hero-ink: #FFFFFF; --primary: #a1761c; --primary-2: #3F3413; --bg: #15130E; --card: #1C1912; --card-2: #221F16; --soft: #2A261A; --ink: #F8F4E8; --ink-2: #F8F4E8; --ink-3: #B5AC95; --line: #383222; --line-strong: #383222; }
+:root[data-theme="dark"][data-tone="s-red"] { --hero-a: #741610; --hero-b: #741610; --hero-ink: #FFFFFF; --primary: #cf4a40; --primary-2: #45201C; --bg: #171010; --card: #1F1615; --card-2: #261A19; --soft: #2E201F; --ink: #FBEFED; --ink-2: #FBEFED; --ink-3: #BDA4A1; --line: #3D2A28; --line-strong: #3D2A28; }
+:root[data-theme="dark"][data-tone="s-grn"] { --hero-a: #184A1C; --hero-b: #184A1C; --hero-ink: #FFFFFF; --primary: #3f8f45; --primary-2: #1D3B1F; --bg: #0F140F; --card: #151C15; --card-2: #1A221A; --soft: #212B21; --ink: #EFF6EE; --ink-2: #EFF6EE; --ink-3: #A2B4A1; --line: #2A372A; --line-strong: #2A372A; }
+/* 위 띠·아래 탭·오늘 카드: 교회 색 바탕. 금색(성탄·부활)은 글자를 어둡게 */
+:root[data-tone] .topbar, :root[data-theme="church"][data-tone] .nav { background: var(--hero-a); color: var(--hero-ink); }
+:root[data-theme="church"][data-tone] .nav button { color: var(--hero-ink); opacity: .72; }
+:root[data-theme="church"][data-tone] .nav button.on { color: var(--hero-ink); opacity: 1; }
+:root[data-tone] :is(.fin-chip, .me-chip, .today-hero, .th-stats button) { color: var(--hero-ink); }
+:root[data-theme="church"][data-tone="s-gold"] :is(.fin-chip, .me-chip, .th-stats button) { background: rgba(255,255,255,.42); border-color: rgba(46,35,0,.3); }
+:root[data-theme="church"] .chip.on b { color: inherit; }
+/* 고르는 칸 */
+.style-btn.wide { grid-column: 1 / -1; }
+.seg3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.seg3 .theme-btn { padding: 12px 4px; }
+.theme-btn.szn { width: 100%; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 12px 14px; margin-bottom: 8px; white-space: normal; text-align: left; }
+.theme-btn.szn .sw { flex: none; background: conic-gradient(#5F2EA0 0 25%, #FFD24D 0 50%, #B3241B 0 75%, #256E2A 0); }
+.theme-btn.szn small { display: block; color: var(--ink-3); font-weight: 600; }
+.tone-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.tone-grid .theme-btn { padding: 10px 2px; }
+
+/* 교회 스타일 · PC: 왼쪽에 교회 전경, 위에 메뉴 (교인앱·주보앱과 같은 짜임). 그림은 이 화면과 로그인 화면에서만 내려받음 */
+.side-info { display: none; }
+@media screen and (min-width: 1000px) {
+  :root[data-tone] { --side: clamp(18rem, 26vw, 25rem); }
+  :root[data-tone] .app { padding: 4.2rem 0 24px var(--side); }
+  :root[data-tone] .topbar { position: fixed; left: 0; top: 0; bottom: 0; width: var(--side); padding: 0; display: flex; flex-direction: column; border-radius: 0; box-shadow: none; }
+  :root[data-tone] .topbar::before { content: ""; flex: 1 1 0; min-height: 0; background: #dcebf5 url(icons/church/church.webp) 50% 100% / cover no-repeat; background-image: image-set(url(icons/church/church.avif) type("image/avif"), url(icons/church/church.webp) type("image/webp")); }
+  :root[data-theme="dark"][data-tone] .topbar::before { filter: brightness(.72); }
+  :root[data-tone] .topbar-in { order: 2; width: 100%; max-width: none; margin: 0; padding: 0 1.4rem 1.3rem; }
+  :root[data-tone] .topbar-in .fin-chip { margin-left: 0; order: 1; }
+  :root[data-tone] .topbar-in .me-chip { max-width: none; order: 2; }
+  :root[data-tone] .topbar-in { flex-wrap: wrap; gap: 8px; }
+  :root[data-tone] .topbar h1 { flex: 1 0 100%; font-size: 1.55rem; }
+  :root[data-tone] .topbar :is(.fin-chip, .me-chip) { font-size: .95rem; padding: 8px 14px; }
+  :root[data-tone] .side-info { order: 1; display: flex; align-items: baseline; gap: 8px; padding: 1.1rem 1.4rem .2rem; color: var(--hero-ink); }
+  :root[data-tone] .side-info span { opacity: .8; font-weight: 600; }
+  :root[data-theme][data-tone] .nav { left: var(--side); top: 0; bottom: auto; padding: 0; background: var(--card); color: var(--ink); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+  :root[data-tone] .nav-in { display: flex; gap: 4px; height: 4.2rem; align-items: center; padding: 0 16px; }
+  :root[data-theme][data-tone] .nav button { flex-direction: row; gap: 7px; height: 2.7rem; padding: 0 1.1rem; border-radius: 99px; font-size: 1rem; color: var(--ink-2); opacity: 1; }
+  :root[data-tone] .nav button svg.i { width: 21px; height: 21px; }
+  :root[data-tone] .nav button:not(.on):hover { background: var(--soft); }
+  :root[data-theme][data-tone] .nav button.on { background: var(--primary); color: #fff; }
+  :root[data-tone] .nav button.on::after { display: none; }
+  :root[data-tone] #toast { bottom: 28px; left: calc(50% + var(--side) / 2); }
+}
+/* 교회 스타일 · 로그인: 전경을 바탕에 */
+:root[data-tone] .login { background: var(--hero-a) url(icons/church/church-720.webp) 50% 100% / cover no-repeat; background-image: image-set(url(icons/church/church-720.avif) type("image/avif"), url(icons/church/church-720.webp) type("image/webp")); }
+:root[data-theme="dark"][data-tone] .login { background-color: #555; background-blend-mode: multiply; }
+@media (max-width: 700px) {
+  :root[data-tone] .login { align-items: flex-end; padding: 38vw 0 0; background-position: 50% 0; background-size: auto 76vw; background-color: var(--card); }
+  :root[data-tone] .login .card { max-width: none; border-radius: 26px 26px 0 0; box-shadow: none; padding: 26px 22px 30px; min-height: calc(100vh - 62vw); }
+  :root[data-tone] .login .logo { display: none; }
+  :root[data-tone] .login { padding-top: 62vw; }
+}
+@media (min-width: 1000px) {
+  :root[data-tone] .login { justify-content: flex-end; padding-right: 8vw; background-image: image-set(url(icons/church/church.avif) type("image/avif"), url(icons/church/church.webp) type("image/webp")); background-position: 0 70%; }
+}
