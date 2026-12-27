@@ -491,7 +491,7 @@
           <h1>${esc(S.settings.churchName)}<small>교적·재정</small></h1>
           ${S.me && S.me.finRole ? `<button class="fin-chip" data-fin title="재정 관리 열기">${icon('wallet')}<span>재정</span></button>` : ''}
           ${DEMO ? '<span class="demo-badge">데모</span>' : `<span class="me-chip">${esc(S.me.name)}</span>`}
-        </div><div class="side-info">${sideInfo()}</div></header>
+        </div><div class="side-info">${sideInfo()}</div>${CHURCH_LOGO}</header>
         <main id="view"></main>
         <nav class="nav"><div class="nav-in">
           ${[['home', 'home', '오늘'], ['members', 'users', '교인'], ['visits', 'cal', '심방'], ['map', 'map', '동선'], ['settings', 'sliders', '설정']]
@@ -3616,6 +3616,8 @@
     const meta = $('meta[name=theme-color]');
     if (meta) meta.setAttribute('content', bar);
   }
+  // 교회 로고 (교인앱·주보앱과 같은 그림, 늘 본래 색). PC 왼쪽 판에서만 보임
+  const CHURCH_LOGO = '<span class="side-logo" aria-hidden="true"><svg viewBox="60 60 392 392"><defs><clipPath id="sideLogoClip"><circle cx="256" cy="256" r="196"/></clipPath></defs><circle cx="256" cy="256" r="196" fill="#00A0E9"/><g clip-path="url(#sideLogoClip)"><path d="M40 238H275V470H40z" fill="#fff"/><path d="M40 259H233L70 454H40z" fill="#920783"/><path d="M275 238V270L256 292V470H82z" fill="#920783"/></g></svg></span>';
   // PC 왼쪽 전경 아래의 날짜·절기 (교회 스타일의 넓은 화면에서만 보임)
   function sideInfo() {
     const d = new Date(Date.now() + 9 * 36e5), s = seasonNow();
