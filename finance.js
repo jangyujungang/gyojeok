@@ -40,7 +40,7 @@
     ['family', '가족단위검색(기부금증명서)'], ['requests', '기부금증명서 신청함'], ['sign', '결재란설정']
   ];
   const MENU_YEAR = [['closeMonth', '1.결산월설정'], ['incomeItems', '2.수입항목설정'], ['expenseItems', '3.지출항목설정'], ['budget', '4.예산']];
-  const MENU_ADMIN = [['guide', '📖 사용 설명서'], ['dir', '교인 찾기'], ['import', '옛 자료 가져오기', 'manage'], ['roles', '사용자 권한 관리', 'owner'], ['password', '비밀번호 바꾸기', 'idlogin'], ['security', '보안 점검'], ['verify', '합계 대조 점검', 'manage'], ['theme', '화면 테마'], ['install', '휴대폰 홈 화면에 추가']];
+  const MENU_ADMIN = [['guide', '📖 사용 설명서'], ['dir', '교인 찾기'], ['import', '옛 자료 가져오기', 'manage'], ['roles', '사용자 권한 관리', 'owner'], ['password', '비밀번호 바꾸기', 'idlogin'], ['security', '보안 점검'], ['match', '전체·개인 대조'], ['verify', '합계 대조 점검', 'manage'], ['theme', '화면 테마'], ['install', '휴대폰 홈 화면에 추가']];
   const STAGE = {};
   const PAY_CHANNELS = ['계좌이체', '현금', '카드', '자동이체'];
   const SIGN_DEFAULT = ['담임목사', '재정부장', '회계', '결제자'];
@@ -479,7 +479,7 @@
       m.innerHTML = `${title('재정')}<div class="fin-panel">아직 회계가 만들어지지 않았습니다. 재정부장이나 담임목사가 재정 화면을 한 번 열면 기본 회계가 만들어집니다.</div>${footer()}`;
       return;
     }
-    const views = { import: viewImport, expense: viewExpense, journal: m2 => viewLedger(m2, 'journal'), cashbook: m2 => viewLedger(m2, 'cash'), weekly: m2 => viewAgg(m2, 'week'), monthly: m2 => viewAgg(m2, 'month'), family: viewFamily, requests: viewRequests, weekbook: viewWeekBook, period: viewReport, budget: viewBudget, sign: viewSign, income: viewIncome, incomeSearch: viewSearch, incomeItems: m2 => viewItems(m2, 'in'), expenseItems: m2 => viewItems(m2, 'out'), closeMonth: viewCloseMonth, password: viewPassword, guide: viewGuide, theme: viewTheme, dir: viewDir, donors: viewDonors, security: viewSecurity, verify: viewVerify, install: viewInstall };
+    const views = { import: viewImport, expense: viewExpense, journal: m2 => viewLedger(m2, 'journal'), cashbook: m2 => viewLedger(m2, 'cash'), weekly: m2 => viewAgg(m2, 'week'), monthly: m2 => viewAgg(m2, 'month'), family: viewFamily, requests: viewRequests, weekbook: viewWeekBook, period: viewReport, budget: viewBudget, sign: viewSign, income: viewIncome, incomeSearch: viewSearch, incomeItems: m2 => viewItems(m2, 'in'), expenseItems: m2 => viewItems(m2, 'out'), closeMonth: viewCloseMonth, password: viewPassword, guide: viewGuide, theme: viewTheme, dir: viewDir, donors: viewDonors, security: viewSecurity, verify: viewVerify, match: viewMatch, install: viewInstall };
     if (st.view === 'roles' && isOwner()) return viewRoles(m);
     if (views[st.view]) return views[st.view](m);
     const all = MENU_MAIN.concat(MENU_YEAR, MENU_ADMIN);
@@ -1623,7 +1623,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
   function parseOld(text, fname) {
     const doc = new DOMParser().parseFromString(text, 'text/html');
     const cap = (doc.body.textContent || '').match(/회계년도\s*:\s*(\d{4})년\s*,\s*기간\s*:\s*(\d{8})\s*~\s*(\d{8})/);
-    const out = { name: fname, fy: cap ? Number(cap[1]) : 0, inc: [], out: [], code: [], items: [], incList: [] };
+    const out = { name: fname, fy: cap ? Number(cap[1]) : 0, to: cap ? parseDay(cap[3]) : '', inc: [], out: [], code: [], items: [], incList: [] };
     let mode = '', gkind = '', L = null;
     const money = x => { const v = parseFloat(String(x).replace(/[^\d.-]/g, '')); return isNaN(v) ? 0 : Math.round(v); };
     doc.querySelectorAll('tr').forEach(tr => {
@@ -1789,13 +1789,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       busy(true);
       try {
         await loadPeople();
-        const parsed = [];
-        for (const f of files) {
-          const buf = new Uint8Array(await f.arrayBuffer());
-          let text = new TextDecoder('utf-8').decode(buf);
-          if ((text.match(/�/g) || []).length > 2) { try { text = new TextDecoder('euc-kr').decode(buf); } catch (x) { /* 그대로 */ } }
-          parsed.push(parseOld(text, f.name));
-        }
+        const parsed = await readOldFiles(files);
         plan = await makePlan(parsed);
         drawPlan();
       } catch (x) { $('[data-prev]', m).innerHTML = `<div class="fin-panel fin-err">${esc(x.message)}</div>`; }
@@ -3255,7 +3249,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         $$('[data-k]', tr).forEach(inp => inp.addEventListener('change', () => { rows[i][inp.dataset.k] = inp.dataset.k === 'level' ? Number(inp.value) : inp.value.trim(); setTimeout(draw, 0); }));
         $('[data-up]', tr)?.addEventListener('click', () => { if (i > 0) { [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; draw(); } });
         $('[data-down]', tr)?.addEventListener('click', () => { if (i < rows.length - 1) { [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]]; draw(); } });
-        $('[data-rm]', tr)?.addEventListener('click', () => { if (confirm(`‘${rows[i].name}’ 항목을 지울까요? (이미 이 코드로 입력한 기록은 그대로 남습니다)`)) { rows.splice(i, 1); draw(); } });
+        $('[data-rm]', tr)?.addEventListener('click', () => { if (confirm(`‘${rows[i].name}’ 항목을 지울까요? (이 해에 이 항목으로 입력한 기록이 있으면 저장되지 않습니다)`)) { rows.splice(i, 1); draw(); } });
       });
     };
     draw();
@@ -3266,6 +3260,14 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       if (codes.some(c => !/^\d{3,8}$/.test(c))) return toast('코드는 숫자로 넣어 주세요');
       if (new Set(codes).size !== codes.length) return toast('같은 코드가 두 번 있습니다');
       if (rows.some(x => !x.name)) return toast('항목명이 빈 줄이 있습니다');
+      const jump = rows.find((x, i) => Number(x.level) > (i ? Number(rows[i - 1].level) + 1 : 0));   // 단계를 건너뛰면 위 항목 합계에서 빠짐
+      if (jump) return toast(`‘${jump.name}’의 단계가 바로 위 항목보다 두 단계 이상 깊습니다. 단계를 고쳐 주세요`);
+      const cut = itemsOf(yr, kind).filter(it => !codes.includes(it.code));                          // 지웠거나 코드를 바꾼 항목
+      if (cut.length) {                                                                              // 기록이 있으면 결산 합계에서 빠지므로 막음
+        busy(true);
+        let has; try { has = (await queryAll(st.book, ...fyRange(fy))).filter(e => (e.kind || 'in') === kind && cut.some(it => it.code === e.code)); } catch (e) { toast(e.message); return; } finally { busy(false); }
+        if (has.length) { const c = cut.find(it => it.code === has[0].code); return alert(`‘${c.name}’(${c.code}) 항목에는 ${fy}년 기록이 있어서 지우거나 코드를 바꿀 수 없습니다.\n\n지우면 그 금액이 결산 합계에서 빠집니다. 먼저 기록의 항목을 다른 것으로 고쳐 주세요. (이름은 바꿔도 됩니다)`); }
+      }
       const other = (yr.items || []).filter(it => it.kind !== kind).map(({ code, level, name, kind: k }) => ({ code, level, name, kind: k }));
       const mine = rows.map(({ code, level, name }) => ({ code, level: Number(level), name, kind }));
       const items = kind === 'in' ? mine.concat(other) : other.concat(mine);
@@ -3619,6 +3621,10 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
           · [검색] 단추가 맨 위 한 줄에 크게, 나머지 단추는 두 개씩 나란히 놓입니다.<br>
           · 개인 / 배우자 포함 / 가족 포함 합계는 세 칸 카드로 한눈에 보입니다. 아래 표는 기본 칸만 보입니다.</p>
 
+        <p class="fin-gtip"><b>전체 합계와 개인 헌금이 맞는지 보기</b> — [# 관리 → 전체·개인 대조]<br>
+          · 재정종류를 고르고 기간을 넣은 뒤 <b>[대조하기]</b>를 누르면, 결산서 합계와 기록 합계가 같은지, 영수증에서 빠질 수 있는 헌금이 있는지 보여 줍니다.<br>
+          · 디모데에서 <b>같은 기간</b>으로 받은 결산서와 5.수입(헌금)기록 목록(또는 상세 결산)을 넣으면 두 프로그램을 <b>항목마다, 한 분씩</b> 비교합니다. 보기만 하고 아무것도 바꾸지 않습니다.</p>
+
         <h3 id="g-req">8-1. 기부금증명서 신청함 — <small>기부금증명서 신청함</small></h3>
         <p>성도님이 교인앱의 <b>「기부금 영수증 신청」</b>(12월~2월에만 보임)으로 신청하면 여기에 모입니다. 메뉴 옆 <b>빨간 숫자</b>가 아직 처리하지 않은 새 신청 수입니다.</p>
         <ol><li>신청함을 열면 신청일·이름·연락처·연도·범위(본인 / 가족 합산)·받는 방법·남긴 말이 보입니다. 연락처를 누르면 휴대폰에서 바로 전화가 걸립니다.</li>
@@ -3759,6 +3765,121 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     });
   }
 
+
+  /* ====================== 전체·개인 대조 ======================
+   * 읽기만 함(아무것도 저장하지 않음). 한 회계·한 회계연도 안의 기간을 봄
+   *  ① 새 앱 안에서: 결산서 합계 = 기록 합계인지, 개인 내역에 안 잡히는 헌금(이름만 적힌 것, 교적에 없는 분)이 있는지
+   *  ② 디모데 파일을 넣으면: 결산서는 항목마다, 수입 목록은 날짜·사람·항목·금액을 한 줄씩 맞춰 봄 */
+  async function readOldFiles(files) {
+    const out = [], seen = new Set();
+    for (const f of files) {
+      const buf = new Uint8Array(await f.arrayBuffer());
+      let text = new TextDecoder('utf-8').decode(buf);
+      if ((text.match(/\ufffd/g) || []).length > 2) { try { text = new TextDecoder('euc-kr').decode(buf); } catch (x) { /* 그대로 */ } }
+      if (seen.has(text)) continue;                                                 // 같은 파일을 두 번 고른 경우
+      seen.add(text); out.push(parseOld(text, f.name));
+    }
+    return out;
+  }
+  async function viewMatch(m) {
+    const [fa, fb] = fyRange(fyOf(today()));
+    const s = st.match = st.match || { from: fa, to: fb };
+    m.innerHTML = `${title('전체·개인 대조')}
+      <div class="fin-note">※ <b>${esc(bookName(st.book))}</b>의 결산 합계와 개인 헌금 내역이 맞는지 봅니다. 보기만 하고 <b>아무것도 바꾸지 않습니다.</b> (왼쪽 위 재정종류를 먼저 맞춰 주세요)<br>
+        디모데 엑셀을 넣으면 두 프로그램을 비교합니다. <b>결산서</b>를 넣으면 항목마다, <b>5.수입(헌금)기록 목록</b>이나 <b>상세 결산</b>을 넣으면 헌금을 한 분, 한 줄씩 비교합니다. 디모데에서 <b>같은 기간</b>으로 받은 파일이어야 합니다.</div>
+      <table class="fin-form"><tr><th>기간</th><td><input class="fi fi-date" data-from value="${compact(s.from)}"> ~ <input class="fi fi-date" data-to value="${compact(s.to)}"></td></tr>
+        <tr><th>디모데 파일</th><td><input type="file" accept=".xls,.html,.htm" multiple data-files> <span class="fin-muted">없으면 새 앱 안에서만 봅니다</span></td></tr></table>
+      <div class="fin-actions"><button class="fb fb-red fb-big" data-go2>대조하기</button></div><div data-out></div>${footer()}`;
+    const out = $('[data-out]', m);
+    $('[data-go2]', m).addEventListener('click', async () => {
+      const a = parseDay($('[data-from]', m).value), b = parseDay($('[data-to]', m).value);
+      if (!a || !b || a > b) return toast('기간을 확인해 주세요 (예: 20270101 ~ 20270131)');
+      if (fyOf(a) !== fyOf(b)) return toast('한 회계연도 안의 기간으로 넣어 주세요');
+      s.from = a; s.to = b;
+      busy(true); out.innerHTML = '';
+      try {
+        await loadPeople();
+        const parsed = await readOldFiles(Array.from($('[data-files]', m).files || []));
+        delete st.years[st.book + '/' + fyOf(a)];                                     // 다른 분이 항목을 고쳤을 수 있으니 새로 읽음
+        const R = await buildReport(st.book, fyOf(a), a, b);
+        out.innerHTML = matchInside(R) + matchFiles(R, parsed);
+      } catch (e) { out.innerHTML = `<div class="fin-panel fin-err">${esc(e.message)}</div>`; } finally { busy(false); }
+    });
+  }
+  const mSum = l => l.reduce((t, e) => t + (Number(e.amount) || 0), 0);
+  const mTable = (head, rows) => `<div class="fin-aggwrap"><table class="fin-list fin-entries" data-nobar="1"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, 300).join('')}</tbody></table></div>${rows.length > 300 ? `<p class="fin-muted">모두 ${won(rows.length)}줄 가운데 300줄만 보입니다.</p>` : ''}`;
+  const mBox = (ok, html) => `<div class="fin-panel ${ok ? '' : 'fin-err'}" style="text-align:left">${ok ? '<b class="fin-ok">✔</b>' : '<b class="fin-bad">✘</b>'} ${html}</div>`;
+  function matchInside(R) {
+    const cur = R.list.filter(e => e.date >= R.from && e.date <= R.to), kind = k => cur.filter(e => (e.kind || 'in') === k), ins = kind('in');
+    let h = '<h3 class="fin-sub">1. 새 앱 안에서</h3>';
+    [['in', '수입', R.inc], ['out', '지출', R.exp]].forEach(([k, n, side]) => {
+      const all = mSum(kind(k)), rep = side.sub.C, codes = new Set(side.items.map(i => i.code)), lost = kind(k).filter(e => !codes.has(e.code));
+      h += mBox(all === rep, `${n}: 결산서 합계 <b>${won(rep)}</b>원 · 기록을 모두 더한 금액 <b>${won(all)}</b>원${all === rep ? '' : ` · 차이 <b>${won(all - rep)}</b>원. ${lost.length ? '아래 기록의 항목이 항목표에 없어서 결산에서 빠졌습니다. 항목을 다시 만들거나 기록의 항목을 고쳐 주세요.' : '항목표의 단계가 건너뛴 곳이 있는지 봐 주세요.'}`}`);
+      if (lost.length) h += mTable(['날짜', '코드', '항목', k === 'in' ? '이름' : '지급처', '금액'], lost.map(e => `<tr><td>${compact(e.date)}</td><td>${esc(e.code)}</td><td class="left">${esc(e.itemName || '')}</td><td>${esc(k === 'in' ? whoOf(e).name : e.payee || '')}</td><td class="num">${won(e.amount)}</td></tr>`));
+    });
+    const linked = ins.filter(e => e.memberId && memberById(e.memberId)), gone = ins.filter(e => e.memberId && !memberById(e.memberId));
+    const donor = ins.filter(e => !e.memberId && e.donorId), text = ins.filter(e => !e.memberId && !e.donorId);
+    const names = new Map(); (st.dir || []).forEach(p => names.set(norm(p.name), (names.get(norm(p.name)) || 0) + 1));
+    h += `<h3 class="fin-sub">개인 내역에 잡힌 헌금</h3>${mTable(['헌금', '건수', '금액', '개인 영수증'], [
+      ['교인에게 연결됨', linked, '나옴'], ['교인 외 (등록)', donor, '나옴'], ['이름만 적힘 (무ID)', text, '<b>무ID</b>로 나옴'], ['교적에서 지워진 분', gone, '<b>안 나옴</b>']
+    ].map(([n, l, r]) => `<tr><td class="left">${n}</td><td>${won(l.length)}</td><td class="num">${won(mSum(l))}</td><td>${l.length ? r : ''}</td></tr>`).concat(`<tr class="total"><td class="left">합 계</td><td>${won(ins.length)}</td><td class="num">${won(mSum(ins))}</td><td></td></tr>`))}`;
+    const same = [...text.filter(e => names.has(norm(e.nameText))).reduce((g, e) => { const k = norm(e.nameText), x = g.get(k) || { name: e.nameText, n: 0, sum: 0, who: names.get(k) }; x.n++; x.sum += Number(e.amount) || 0; return g.set(k, x); }, new Map()).values()].sort((x, y) => y.sum - x.sum);
+    h += mBox(!same.length, same.length ? `이름만 적혔는데 <b>교인과 이름이 같은 분 ${same.length}명</b>입니다. 그분의 헌금이면 영수증에서 빠지니 [가족단위검색]의 [무ID검색]으로 연결해 주세요. 이름만 같은 다른 분일 수도 있으니 확인하고 연결하세요.` : '이름만 적힌 기록 가운데 교인과 이름이 같은 분은 없습니다.');
+    if (same.length) h += mTable(['이름', '건수', '금액', '같은 이름의 교인'], same.map(x => `<tr><td>${esc(x.name)}</td><td>${x.n}</td><td class="num">${won(x.sum)}</td><td>${x.who}명</td></tr>`));
+    if (gone.length) h += mBox(false, '교적에서 지워진 분의 헌금') + mTable(['날짜', '항목', '금액'], gone.map(e => `<tr><td>${compact(e.date)}</td><td class="left">${esc(e.itemName || e.code)}</td><td class="num">${won(e.amount)}</td></tr>`));
+    return h;
+  }
+  function matchFiles(R, parsed) {
+    if (!parsed.length) return '';
+    const yr = st.years[st.book + '/' + R.fy];
+    let h = '<h3 class="fin-sub">2. 디모데와 비교</h3>', used = 0;
+    parsed.forEach(f => { if (!f.items.length && !f.incList.length && !f.inc.length) h += mBox(false, `<b>${esc(f.name)}</b>: 비교할 내용을 찾지 못했습니다. 결산서, 상세 결산, 5.수입(헌금)기록 목록 파일인지, 엑셀에서 다시 저장한 파일은 아닌지 봐 주세요.`); });
+    // 결산서: 항목마다 결산누계
+    parsed.filter(f => f.items.length).forEach(f => {
+      used++;
+      if (f.fy && f.fy !== R.fy) { h += mBox(false, `<b>${esc(f.name)}</b>: ${f.fy}년 결산서입니다. 기간을 ${f.fy}년으로 맞춰 주세요.`); return; }
+      if (f.to && f.to !== R.to) { h += mBox(false, `<b>${esc(f.name)}</b>: 디모데 결산서는 ${compact(f.to)}까지인데 여기 기간은 ${compact(R.to)}까지입니다. 끝나는 날을 똑같이 맞춰 주세요.`); return; }
+      const bad = [];
+      let n = 0;
+      [['in', '수입', R.inc], ['out', '지출', R.exp]].forEach(([k, kn, side]) => {
+        const mine = new Map(side.rows.filter(r => !r.special).map(r => [r.code, r])), old = new Map(f.items.filter(i => i.kind === k).map(i => [i.code, i]));
+        new Set([...old.keys(), ...mine.keys()]).forEach(c => { n++; const o = old.get(c), r = mine.get(c), ov = o ? o.total : 0, rv = r ? r.T : 0; if (ov !== rv) bad.push([kn, c, (o || r).name, ov, rv]); });
+      });
+      if (f.carryIn !== undefined) { n++; const v = Number(yr.carryIn) || 0; if (v !== f.carryIn) bad.push(['', '', '전기이월', f.carryIn, v]); }
+      h += mBox(!bad.length, `<b>결산서</b> (${esc(f.name)}): 항목 ${n}개의 결산누계를 비교했습니다. ${bad.length ? `<b>${bad.length}개가 다릅니다.</b>` : '<b>모두 1원까지 같습니다.</b>'}`);
+      if (bad.length) h += mTable(['구분', '코드', '항목', '디모데', '새 앱', '차이(새 앱−디모데)'], bad.map(x => `<tr><td>${x[0]}</td><td>${esc(x[1])}</td><td class="left">${esc(x[2])}</td><td class="num">${won(x[3])}</td><td class="num">${won(x[4])}</td><td class="num fin-bad">${won(x[4] - x[3])}</td></tr>`));
+    });
+    // 수입 목록: 한 줄씩
+    const lists = parsed.flatMap(f => f.incList), src = lists.length ? lists : parsed.flatMap(f => f.inc);
+    if (src.length) {
+      used++;
+      const byId = new Map((st.dir || []).filter(p => digits(p.legacyId)).map(p => [digits(p.legacyId), p]));
+      const full = fullPaths(yr, 'in'), short = new Map();
+      R.inc.items.forEach(i => { const k = norm(itemPath(yr, i.code)); short.set(k, (short.get(k) || []).concat(i.code)); });
+      const codesOf = r => r.code ? [r.code] : full.get(norm(r.path)) || short.get(norm(r.path)) || [];
+      const label = new Map();
+      const whoKey = (id, name) => { const i = digits(id), p = i && i !== '0' && byId.get(i), k = p ? 'i' + i : 't' + norm(name); if (!label.has(k)) label.set(k, { name: p ? p.name : name, id: p ? i : '0' }); return k; };
+      const inR = r => r.date >= R.from && r.date <= R.to;
+      const old = src.filter(inR).map(r => ({ date: r.date, amount: r.amount, codes: codesOf(r), item: r.path || itemPath(yr, r.code), k: whoKey(r.id, r.name) }));
+      const mine = R.list.filter(e => (e.kind || 'in') === 'in' && inR(e)).map(e => { const w = whoOf(e); return { date: e.date, amount: Number(e.amount) || 0, code: e.code, item: itemPath(yr, e.code) || e.itemName || e.code, k: whoKey(e.memberId ? w.id : '0', w.name) }; });
+      const pool = new Map(), key = r => r.k + '|' + r.date + '|' + r.amount;
+      mine.forEach(r => pool.set(key(r), (pool.get(key(r)) || []).concat(r)));
+      const left = [];
+      old.slice().sort((x, y) => (x.codes.length || 99) - (y.codes.length || 99)).forEach(r => {   // 항목이 하나로 정해지는 줄부터 짝을 지음
+        const l = pool.get(key(r)) || [], i = l.findIndex(x => r.codes.includes(x.code));
+        if (i >= 0) l.splice(i, 1); else left.push({ ...r, only: '디모데' });
+      });
+      pool.forEach(l => l.forEach(r => left.push({ ...r, only: '새 앱' })));
+      const tot = l => l.reduce((g, r) => g.set(r.k, (g.get(r.k) || 0) + r.amount), new Map()), to = tot(old), tm = tot(mine);
+      const who = new Set([...to.keys(), ...tm.keys()]), badWho = [...who].filter(k => (to.get(k) || 0) !== (tm.get(k) || 0)), skip = src.length - old.length;
+      const good = !left.length;
+      h += mBox(good && old.length > 0, `<b>개인 헌금</b>: 디모데 ${won(old.length)}건 <b>${won(mSum(old))}</b>원 · 새 앱 ${won(mine.length)}건 <b>${won(mSum(mine))}</b>원 · ${won(who.size)}명${skip ? ` (파일에서 기간 밖 ${won(skip)}건은 뺐습니다)` : ''}<br>
+        ${!old.length ? '이 기간의 디모데 기록이 파일에 없습니다.' : good ? '<b>날짜·이름·항목·금액이 한 줄도 빠짐없이 같습니다.</b>' : `합계가 다른 분 <b>${badWho.length}명</b> · 짝이 맞지 않는 줄 <b>${left.length}개</b>`}`);
+      if (badWho.length) h += `<h3 class="fin-sub">합계가 다른 분</h3>${mTable(['ID', '이름', '디모데', '새 앱', '차이(새 앱−디모데)'], badWho.sort((x, y) => label.get(x).name.localeCompare(label.get(y).name, 'ko')).map(k => `<tr><td>${esc(label.get(k).id)}</td><td>${esc(label.get(k).name)}</td><td class="num">${won(to.get(k) || 0)}</td><td class="num">${won(tm.get(k) || 0)}</td><td class="num fin-bad">${won((tm.get(k) || 0) - (to.get(k) || 0))}</td></tr>`))}`;
+      if (left.length) h += `<h3 class="fin-sub">짝이 맞지 않는 줄</h3><p class="fin-muted">같은 헌금이 두 줄로 나오면 날짜·이름·항목·금액 가운데 하나가 다른 것입니다.</p>${mTable(['어디에만 있나', '날짜', '이름', '항목', '금액'], left.sort((x, y) => x.date.localeCompare(y.date) || x.amount - y.amount || label.get(x.k).name.localeCompare(label.get(y.k).name, 'ko')).map(r => `<tr><td><b>${r.only}</b></td><td>${compact(r.date)}</td><td>${esc(label.get(r.k).name)}</td><td class="left">${esc(r.item)}</td><td class="num">${won(r.amount)}</td></tr>`))}`;
+    }
+    return h;
+  }
 
   /* ====================== 합계 대조 점검 ======================
    * 읽는 방식을 바꾼 뒤에도 재정 숫자가 1원까지 같은지 확인하는 도구 (재정부장·담임목사)
