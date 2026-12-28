@@ -2950,9 +2950,9 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
    *   마친 표시: finance/{회계}/years/{새해} 의 rolledAt
    */
   const PREP_FROM = 2027;                                                        // 이 회계연도부터 씀
-  const prepFy = () => {                                                         // 지금 준비할 회계연도: 마지막 주일 다음 날(월)부터는 다음 해
+  const prepFy = (lead = 1) => {                                                         // 지금 준비할 회계연도: 마지막 주일 다음 날(월)부터는 다음 해
     const t = today(), fy = fyOf(t), d = toDate(fyRange(fy)[1]);
-    d.setDate(d.getDate() - d.getDay() + 1);
+    d.setDate(d.getDate() - d.getDay() + lead);                                    // lead 0 = 마지막 주일부터 (4.예산의 단추로 직접 할 때)
     return t >= ymd(d) ? fy + 1 : fy;
   };
   const sameItems = (a, b) => { const k = l => JSON.stringify((l || []).map(it => [it.code, it.level, it.name, it.kind])); return k(a) === k(b); };
@@ -3076,7 +3076,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         ${ro ? '<br>재정부장·담임목사만 고칠 수 있습니다.' : ''}</div>
       <table class="fin-form"><tr><th>회계연도</th><td><select class="fi" data-fy>${fySelect(fy)}</select></td>
         <th>전기이월</th><td><input class="fi fi-amt" data-carry value="${won(carry)}" ${ro ? 'readonly' : ''}> 원
-          ${ro ? '' : '<button class="fb fb-gray fb-sm" data-calc>지난해 결산으로 계산</button>'}${!ro && fy >= PREP_FROM && fy <= prepFy() ? ' <button class="fb fb-gray fb-sm" data-yprep>새 회계연도 준비</button>' : ''}</td></tr></table>
+          ${ro ? '' : '<button class="fb fb-gray fb-sm" data-calc>지난해 결산으로 계산</button>'}${!ro && fy >= PREP_FROM && fy <= prepFy(0) ? ' <button class="fb fb-gray fb-sm" data-yprep>새 회계연도 준비</button>' : ''}</td></tr></table>
       <div class="fin-budtabs"><button data-bt="in"><small>수입 예산</small><b data-bti></b></button><button data-bt="out"><small>지출 예산</small><b data-bto></b></button></div>
       <div class="fin-budline" data-budline></div>
       <div class="fin-budget-grid" data-bgrid><div data-in></div><div data-out></div></div>
@@ -3653,6 +3653,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         <p class="fin-gtip"><b>꼭 기억하세요</b><br>
           · <b>전기이월은 [실행]을 누른 그 순간의 금액으로 저장됩니다.</b> 그 뒤에 지난해 기록을 고치거나 더 넣었다면, 4.예산에서 회계연도를 새해로 고르고 <b>[새 회계연도 준비]</b>를 눌러 한 번 더 실행해 주세요. 그러지 않으면 새해 결산서의 전기이월이 틀어집니다.<br>
           · 그래서 3번은 <b>1번 마무리가 끝난 뒤</b>에 하세요. 창이 떠 있어도 남은 헌금·지출은 평소처럼 넣으면 됩니다.<br>
+          · 마지막 주일에 입력이 다 끝났으면 월요일을 기다리지 않고 <b>4.예산</b>에서 회계연도를 새해로 고른 뒤 <b>[새 회계연도 준비]</b>를 눌러 바로 할 수 있습니다.<br>
           · 지난해 기록과 새해에 이미 넣은 예산·기록은 지워지지 않습니다. 새해에 이미 예산이나 기록이 있는 회계, 한 번 실행한 회계는 항목표도 그대로 둡니다.<br>
           · 새해에 바꿀 항목이 있으면 [실행]한 뒤 4번에서 고치세요. 새해 항목표를 <b>먼저 고쳐 두었다면</b> 창에서 ‘항목표를 똑같이 적용합니다’의 <b>체크를 지우고</b> 실행하세요.<br>
           · 빨간 글씨 ‘지금 ○○’은 새해 전기이월에 이미 다른 금액이 들어 있다는 뜻입니다. 체크하고 실행한 회계만 바뀝니다.</p>
