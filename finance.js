@@ -1137,7 +1137,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     const nowBal = carryIn + inc.sub.T - exp.sub.T;                              // 누계로 남은 돈 (= endBal)
     const special = (code, name, B, P, C, T, kind) => ({ code, name, level: 0, B, P, C, T, rate: pct(T, B), diff: kind === 'in' ? T - B : B - T, special: true });
     inc.rows.push(special('999901', '수입부총계', inc.sub.B, inc.sub.P, inc.sub.C, inc.sub.T, 'in'));
-    inc.rows.push({ ...special('999902', '전기이월', 0, null, startBal, carryIn, 'in'), diff: 0, rate: '0%' });
+    inc.rows.push({ ...special('999902', '전기이월', 0, null, startBal, carryIn, 'in'), rate: '0%' });   // 차액 = 결산누계 − 예산(0) (디모데와 같음)
     inc.rows.push({ ...special('999903', '총액', inc.sub.B, null, inc.sub.C + startBal, inc.sub.T + carryIn, 'in') });
     exp.rows.push(special('999901', '지출부총계', exp.sub.B, exp.sub.P, exp.sub.C, exp.sub.T, 'out'));
     exp.rows.push({ ...special('999902', '차기이월', 0, null, endBal, nowBal, 'out'), rate: '0%', diff: -nowBal });
