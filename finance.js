@@ -2945,7 +2945,8 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
   /* ====================== 새 회계연도 준비 창 ======================
    * 회계연도의 마지막 주일 다음 날(월요일, 예: 2026-12-28)부터 재정부장·담임목사에게 뜸. 모든 회계를 마칠 때까지.
    *   하는 일: 지난해 항목표를 새해에 맞추고, 지난해 차기이월을 새해 전기이월로 넣음
-   *   지난해 기록은 건드리지 않음. 새해에 이미 예산이나 기록이 있으면 항목표는 그대로 둠
+   *   지난해 기록은 건드리지 않음. 새해에 이미 예산이나 기록이 있거나 한 번 실행했으면 항목표는 그대로 둠
+   *   '똑같이 적용' 체크를 지우면 새해 항목표를 건드리지 않음 (새해 항목표가 아예 없을 때만 지난해 것을 넣음)
    *   마친 표시: finance/{회계}/years/{새해} 의 rolledAt
    */
   const PREP_FROM = 2027;                                                        // 이 회계연도부터 씀
@@ -2987,7 +2988,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       const carry = R.exp.rows.find(r => r.code === '999902').T;
       const used = recs.length > 0 || Object.values(cur.budget || {}).some(v => Number(v));
       const same = sameItems(items, cur.items), was = Number(cur.carryIn) || 0;
-      return { id: bk.id, name: bk.name, items, carry, copy: !same && !used, keep: !same && used, done: !!cur.rolledAt, was,
+      return { id: bk.id, name: bk.name, items, carry, same, has: !!(cur.items && cur.items.length), lock: used || !!cur.rolledAt, done: !!cur.rolledAt, was,
         differ: was !== carry && (was !== 0 || !!cur.rolledAt) };
     }));
   }
@@ -3005,7 +3006,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     box.innerHTML = `<div class="fin-modal-in fin-yp" role="dialog" aria-label="${fy} 회계연도 준비">
       <button class="fin-yp-x" data-x aria-label="창 닫기">✕</button><h3>${fy} 회계연도 준비</h3>
       <p>1년에 한 번 꼭 해야 하는 일입니다. 모든 회계를 한꺼번에 합니다.</p>
-      <ul class="fin-yp-do"><li>${fy - 1}년 <b>항목표</b>를 ${fy}년에도 똑같이 씁니다.</li><li>${fy - 1}년 <b>차기이월</b>을 ${fy}년 <b>전기이월</b>로 넣습니다.</li></ul>
+      <ul class="fin-yp-do"><li>${fy - 1}년 <b>차기이월</b>을 ${fy}년 <b>전기이월</b>로 넣습니다.</li><li><label><input type="checkbox" data-same checked> ${fy - 1}년 <b>항목표</b>를 ${fy}년에도 똑같이 적용합니다.</label><small>새로 더하거나 바꿀 항목은 실행한 뒤 2.수입항목설정·3.지출항목설정에서 고치면 됩니다. ${fy}년 항목표를 이미 고쳐 두었으면 체크를 지우세요.</small></li></ul>
       <p class="fin-muted">${fy - 1}년 기록은 바뀌지 않습니다. ${fy}년에 이미 넣은 예산과 기록도 지워지지 않습니다.</p>
       <div data-body><label class="fin-yp-ok"><input type="checkbox" data-ok> ${fy - 1}년 입력을 모두 마쳤고, 결산서 차기이월이 통장과 맞습니다. <small>(${compact(a)} ~ ${compact(b)})</small></label></div>
       <div class="fin-yp-btns"><button class="fb fb-blue fb-big" data-next disabled>다음: 금액 확인하기</button><button class="fb fb-gray fb-big" data-close>${auto ? '오늘은 그만 보기' : '닫기'}</button></div></div>`;
@@ -3022,13 +3023,16 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     document.addEventListener('pointerdown', outside, true);
     $('[data-ok]', box).addEventListener('change', e => { next.disabled = !e.target.checked; });
     let rows = null;
+    const copies = r => !r.has || (!r.same && !r.lock && $('[data-same]', box).checked);
+    const itemTxt = r => !r.has ? `${fy - 1}년 것을 넣음` : r.same ? `${fy - 1}년과 같음` : r.lock ? `${fy}년 것 그대로 둠` : copies(r) ? `${fy - 1}년 것으로 바꿈<br><span class="fin-bad">${fy}년에 고친 항목은 없어짐</span>` : `${fy}년 것 그대로 둠`;
+    $('[data-same]', box).addEventListener('change', () => { if (rows) $$('[data-it]', box).forEach(x => { x.innerHTML = itemTxt(rows.find(r => r.id === x.dataset.it)); }); });
     const picked = () => $$('[data-yb]', box).filter(x => x.checked).map(x => rows.find(r => r.id === x.dataset.yb));
     const show = () => {
       body.innerHTML = `<table class="fin-list"><thead><tr><th>실행</th><th>회계</th><th>${fy} 전기이월</th><th>항목표</th></tr></thead><tbody>
         ${rows.map(r => r.none ? `<tr class="gone"><td></td><td>${esc(r.name)}</td><td colspan="2">${fy - 1}년 자료가 없음</td></tr>`
           : `<tr><td><input type="checkbox" data-yb="${esc(r.id)}" aria-label="${esc(r.name)}" ${(r.done ? r.differ : !r.differ) ? 'checked' : ''}></td><td>${esc(r.name)}</td>
           <td class="num"><b>${won(r.carry)}</b>${r.differ ? `<br><span class="fin-bad">지금 ${won(r.was)}</span>` : r.done ? '<br><span class="fin-ok">마침 ✔</span>' : ''}</td>
-          <td class="left">${r.copy ? `${fy - 1}년 것으로 맞춤` : r.keep ? '이미 쓰고 있어 그대로 둠' : `${fy - 1}년과 같음`}</td></tr>`).join('')}</tbody></table>
+          <td class="left" data-it="${esc(r.id)}">${itemTxt(r)}</td></tr>`).join('')}</tbody></table>
         <p class="fin-muted">금액이 ${fy - 1}년 결산서의 차기이월과 같은지 보고 [실행]을 눌러 주세요.${rows.some(r => r.differ) ? ' <b class="fin-bad">빨간 금액</b>은 지금 들어 있는 전기이월입니다. 그 회계에 표시하고 실행하면 굵은 금액으로 바뀝니다.' : ''}</p>`;
       const upd = () => { next.disabled = !picked().length; };
       $$('[data-yb]', box).forEach(x => x.addEventListener('change', upd));
@@ -3044,14 +3048,14 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         if (JSON.stringify(rows.map(r => r.carry)) !== seen) { show(); toast('그사이 기록이 바뀌어 금액을 다시 계산했습니다. 확인하고 [실행]을 눌러 주세요.'); return; }
         const list = rows.filter(r => ids.includes(r.id)), { F, db } = await fs(), w = F.writeBatch(db), at = nowIso();
         list.forEach(r => w.set(F.doc(db, 'finance', r.id, 'years', String(fy)),
-          { ...(r.copy ? { items: r.items } : {}), carryIn: r.carry, rolledFrom: fy - 1, rolledAt: at, updatedAt: at, updatedBy: FS.email }, { merge: true }));
+          { ...(copies(r) ? { items: r.items } : {}), carryIn: r.carry, rolledFrom: fy - 1, rolledAt: at, updatedAt: at, updatedBy: FS.email }, { merge: true }));
         await w.commit();
         list.forEach(r => { r.done = true; st.years[r.id + '/' + fy] = null; });
         const left = rows.filter(r => !r.none && !r.done);
         if (!left.length) { ls.set('gj_fin_yeardone', fy); const yb = $('[data-yearbar]'); if (yb) yb.parentNode.removeChild(yb); }
-        box.dataset.done = '1';
+        box.dataset.done = '1'; $('.fin-yp-do', box).hidden = true;
         body.innerHTML = `<p class="fin-ok fin-yp-done">✔ ${list.map(r => esc(r.name)).join(' · ')} 준비를 마쳤습니다.</p>${left.length ? `<p class="fin-bad">아직 남은 회계: ${left.map(r => esc(r.name)).join(' · ')}</p>` : ''}
-          <p>이제 <b>4.예산</b>에서 ${fy}년 예산을 넣으시면 됩니다.<br>${fy - 1}년 기록을 나중에 고치면 4.예산의 <b>[새 회계연도 준비]</b>를 다시 눌러 주세요.</p>`;
+          <p>새로 더하거나 바꿀 항목이 있으면 <b>2.수입항목설정·3.지출항목설정</b>에서 고치고, <b>4.예산</b>에서 ${fy}년 예산을 넣으시면 됩니다.<br>${fy - 1}년 기록을 나중에 고치면 4.예산의 <b>[새 회계연도 준비]</b>를 다시 눌러 주세요.</p>`;
         next.textContent = '예산 넣으러 가기'; next.disabled = false; $('[data-close]', box).textContent = '닫기';
         render();
       } catch (e) { toast(denied(e) ? '권한이 없습니다' : e.message); next.disabled = false; } finally { busy(false); }
@@ -3649,7 +3653,8 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         <p class="fin-gtip"><b>꼭 기억하세요</b><br>
           · <b>전기이월은 [실행]을 누른 그 순간의 금액으로 저장됩니다.</b> 그 뒤에 지난해 기록을 고치거나 더 넣었다면, 4.예산에서 회계연도를 새해로 고르고 <b>[새 회계연도 준비]</b>를 눌러 한 번 더 실행해 주세요. 그러지 않으면 새해 결산서의 전기이월이 틀어집니다.<br>
           · 그래서 3번은 <b>1번 마무리가 끝난 뒤</b>에 하세요. 창이 떠 있어도 남은 헌금·지출은 평소처럼 넣으면 됩니다.<br>
-          · 지난해 기록과 새해에 이미 넣은 예산·기록은 지워지지 않습니다. 새해에 이미 예산이나 기록이 있는 회계는 항목표도 그대로 둡니다.<br>
+          · 지난해 기록과 새해에 이미 넣은 예산·기록은 지워지지 않습니다. 새해에 이미 예산이나 기록이 있는 회계, 한 번 실행한 회계는 항목표도 그대로 둡니다.<br>
+          · 새해에 바꿀 항목이 있으면 [실행]한 뒤 4번에서 고치세요. 새해 항목표를 <b>먼저 고쳐 두었다면</b> 창에서 ‘항목표를 똑같이 적용합니다’의 <b>체크를 지우고</b> 실행하세요.<br>
           · 빨간 글씨 ‘지금 ○○’은 새해 전기이월에 이미 다른 금액이 들어 있다는 뜻입니다. 체크하고 실행한 회계만 바뀝니다.</p>
 
         <h3 id="g-users">12. 사용자 권한 관리 ${badge('담임목사')}</h3>
