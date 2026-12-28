@@ -392,6 +392,7 @@
     render();
     reqBadge();
     orgAddrFill();
+    yearNudge();
   }
   // 교회 소재지: 영수증 단체 정보에 아직 없으면 교적 설정의 교회 주소로 한 번 채워 둠 (재정부 계정도 쓰도록 재정 설정에 저장)
   async function orgAddrFill() {
@@ -2940,6 +2941,105 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     w.document.close();
   }
 
+  /* ====================== 새 회계연도 준비 창 ======================
+   * 회계연도의 마지막 주일(그해 결산하는 날, 예: 2026-12-27)부터 재정부장·담임목사에게 뜸. 모든 회계를 마칠 때까지.
+   *   하는 일: 지난해 항목표를 새해에 맞추고, 지난해 차기이월을 새해 전기이월로 넣음
+   *   지난해 기록은 건드리지 않음. 새해에 이미 예산이나 기록이 있으면 항목표는 그대로 둠
+   *   마친 표시: finance/{회계}/years/{새해} 의 rolledAt
+   */
+  const PREP_FROM = 2027;                                                        // 이 회계연도부터 씀
+  const prepFy = () => {                                                         // 지금 준비할 회계연도: 마지막 주일부터는 다음 해
+    const t = today(), fy = fyOf(t), d = toDate(fyRange(fy)[1]);
+    d.setDate(d.getDate() - d.getDay());
+    return t >= ymd(d) ? fy + 1 : fy;
+  };
+  const sameItems = (a, b) => { const k = l => JSON.stringify((l || []).map(it => [it.code, it.level, it.name, it.kind])); return k(a) === k(b); };
+  async function yearNudge() {
+    const fy = prepFy();
+    if (!canManage() || fy < PREP_FROM || !st.books.length) return;
+    if (ls.get('gj_fin_yeardone', 0) === fy) return;
+    try {
+      const { F, db } = await fs();
+      const get = (b, y) => F.getDoc(F.doc(db, 'finance', b, 'years', String(y)));
+      const now = await Promise.all(st.books.map(b => get(b.id, fy)));
+      const left = st.books.filter((b, i) => !(now[i].exists() && now[i].data().rolledAt));
+      const old = await Promise.all(left.map(b => get(b.id, fy - 1)));             // 올해 새로 만든 회계는 옮길 것이 없음
+      if (!old.some(d => d.exists())) { ls.set('gj_fin_yeardone', fy); return; }
+    } catch (e) { return; }
+    const btns = $('.fin-user .fin-btns');
+    if (btns && !$('[data-yearbar]')) {                                          // 창을 닫아도 마칠 때까지 남아 있는 빨간 단추
+      btns.insertAdjacentHTML('afterend', `<button class="fb fb-red fin-yearbar" data-yearbar>${fy}년 새해 준비하기</button>`);
+      $('[data-yearbar]').addEventListener('click', () => openYearPrep(fy, false));
+    }
+    if (btns && !$('[data-yearprep]') && ls.get('gj_fin_yearlater', '') !== today()) openYearPrep(fy, true);
+  }
+  async function yearPrepRows(fy) {
+    const { F, db } = await fs();
+    const [a, b] = fyRange(fy);
+    return Promise.all(st.books.map(async bk => {
+      const [od, nd] = await Promise.all([fy - 1, fy].map(y => F.getDoc(F.doc(db, 'finance', bk.id, 'years', String(y)))));
+      if (!od.exists()) return { id: bk.id, name: bk.name, none: true };
+      st.years[bk.id + '/' + (fy - 1)] = null;                                    // 다른 분이 고쳤을 수 있으니 새로 읽음
+      const [R, recs] = await Promise.all([buildReport(bk.id, fy - 1, ...fyRange(fy - 1)), queryAll(bk.id, a, b)]);
+      const cur = nd.exists() ? nd.data() : {};
+      const items = (od.data().items || []).map(({ code, level, name, kind }) => ({ code, level, name, kind }));
+      const carry = R.exp.rows.find(r => r.code === '999902').T;
+      const used = recs.length > 0 || Object.values(cur.budget || {}).some(v => Number(v));
+      const same = sameItems(items, cur.items), was = Number(cur.carryIn) || 0;
+      return { id: bk.id, name: bk.name, items, carry, copy: !same && !used, keep: !same && used, done: !!cur.rolledAt, was,
+        differ: was !== carry && (was !== 0 || !!cur.rolledAt) };
+    }));
+  }
+  function openYearPrep(fy, auto) {
+    const [a, b] = fyRange(fy - 1);
+    const box = document.createElement('div');
+    box.className = 'fin-modal'; box.dataset.yearprep = '1';
+    box.innerHTML = `<div class="fin-modal-in fin-yp">
+      <h3>${fy} 회계연도 준비</h3>
+      <p>1년에 한 번 꼭 해야 하는 일입니다. 모든 회계를 한꺼번에 합니다.</p>
+      <ul class="fin-yp-do"><li>${fy - 1}년 <b>항목표</b>를 ${fy}년에도 똑같이 씁니다.</li><li>${fy - 1}년 <b>차기이월</b>을 ${fy}년 <b>전기이월</b>로 넣습니다.</li></ul>
+      <p class="fin-muted">${fy - 1}년 기록은 바뀌지 않습니다. ${fy}년에 이미 넣은 예산과 기록도 지워지지 않습니다.</p>
+      <div data-body><label class="fin-yp-ok"><input type="checkbox" data-ok> ${fy - 1}년 입력을 모두 마쳤고, 결산서 차기이월이 통장과 맞습니다. <small>(${compact(a)} ~ ${compact(b)})</small></label></div>
+      <div class="fin-yp-btns"><button class="fb fb-blue fb-big" data-next disabled>다음: 금액 확인하기</button><button class="fb fb-gray fb-big" data-close>${auto ? '오늘은 그만 보기' : '닫기'}</button></div></div>`;
+    $('.fin').appendChild(box);
+    const body = $('[data-body]', box), next = $('[data-next]', box);
+    const close = () => { if (auto && !box.dataset.done) ls.set('gj_fin_yearlater', today()); box.remove(); };
+    $('[data-close]', box).addEventListener('click', close);
+    $('[data-ok]', box).addEventListener('change', e => { next.disabled = !e.target.checked; });
+    let rows = null;
+    const picked = () => $$('[data-yb]', box).filter(x => x.checked).map(x => rows.find(r => r.id === x.dataset.yb));
+    const show = () => {
+      body.innerHTML = `<table class="fin-list"><thead><tr><th>실행</th><th>회계</th><th>${fy} 전기이월</th><th>항목표</th></tr></thead><tbody>
+        ${rows.map(r => r.none ? `<tr class="gone"><td></td><td>${esc(r.name)}</td><td colspan="2">${fy - 1}년 자료가 없음</td></tr>`
+          : `<tr><td><input type="checkbox" data-yb="${esc(r.id)}" aria-label="${esc(r.name)}" ${(r.done ? r.differ : !r.differ) ? 'checked' : ''}></td><td>${esc(r.name)}</td>
+          <td class="num"><b>${won(r.carry)}</b>${r.differ ? `<br><span class="fin-bad">지금 ${won(r.was)}</span>` : r.done ? '<br><span class="fin-ok">마침 ✔</span>' : ''}</td>
+          <td class="left">${r.copy ? `${fy - 1}년 것으로 맞춤` : r.keep ? '이미 쓰고 있어 그대로 둠' : `${fy - 1}년과 같음`}</td></tr>`).join('')}</tbody></table>
+        <p class="fin-muted">금액이 ${fy - 1}년 결산서의 차기이월과 같은지 보고 [실행]을 눌러 주세요.${rows.some(r => r.differ) ? ' <b class="fin-bad">빨간 금액</b>은 지금 들어 있는 전기이월입니다. 그 회계에 표시하고 실행하면 굵은 금액으로 바뀝니다.' : ''}</p>`;
+      const upd = () => { next.disabled = !picked().length; };
+      $$('[data-yb]', box).forEach(x => x.addEventListener('change', upd));
+      next.textContent = '실행'; upd();
+    };
+    next.addEventListener('click', async () => {
+      if (box.dataset.done) { close(); st.budgetFy = fy; return go('budget'); }
+      busy(true); next.disabled = true;
+      try {
+        if (!rows) { rows = await yearPrepRows(fy); show(); return; }
+        const list = picked(), { F, db } = await fs(), w = F.writeBatch(db), at = nowIso();
+        list.forEach(r => w.set(F.doc(db, 'finance', r.id, 'years', String(fy)),
+          { ...(r.copy ? { items: r.items } : {}), carryIn: r.carry, rolledFrom: fy - 1, rolledAt: at, updatedAt: at, updatedBy: FS.email }, { merge: true }));
+        await w.commit();
+        list.forEach(r => { r.done = true; st.years[r.id + '/' + fy] = null; });
+        const left = rows.filter(r => !r.none && !r.done);
+        if (!left.length) { ls.set('gj_fin_yeardone', fy); const yb = $('[data-yearbar]'); if (yb) yb.parentNode.removeChild(yb); }
+        box.dataset.done = '1';
+        body.innerHTML = `<p class="fin-ok fin-yp-done">✔ ${list.map(r => esc(r.name)).join(' · ')} 준비를 마쳤습니다.</p>${left.length ? `<p class="fin-bad">아직 남은 회계: ${left.map(r => esc(r.name)).join(' · ')}</p>` : ''}
+          <p>이제 <b>4.예산</b>에서 ${fy}년 예산을 넣으시면 됩니다.<br>${fy - 1}년 기록을 나중에 고치면 4.예산의 <b>[새 회계연도 준비]</b>를 다시 눌러 주세요.</p>`;
+        next.textContent = '예산 넣으러 가기'; next.disabled = false; $('[data-close]', box).textContent = '닫기';
+        render();
+      } catch (e) { toast(denied(e) ? '권한이 없습니다' : e.message); next.disabled = false; } finally { busy(false); }
+    });
+  }
+
   /* ====================== 4. 예산 (+ 전기이월) ====================== */
   async function viewBudget(m) {
     const fy = st.budgetFy || fyOf(today());
@@ -2954,7 +3054,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         ${ro ? '<br>재정부장·담임목사만 고칠 수 있습니다.' : ''}</div>
       <table class="fin-form"><tr><th>회계연도</th><td><select class="fi" data-fy>${fySelect(fy)}</select></td>
         <th>전기이월</th><td><input class="fi fi-amt" data-carry value="${won(carry)}" ${ro ? 'readonly' : ''}> 원
-          ${ro ? '' : '<button class="fb fb-gray fb-sm" data-calc>지난해 결산으로 계산</button>'}</td></tr></table>
+          ${ro ? '' : '<button class="fb fb-gray fb-sm" data-calc>지난해 결산으로 계산</button>'}${!ro && fy >= PREP_FROM && fy <= prepFy() ? ' <button class="fb fb-gray fb-sm" data-yprep>새 회계연도 준비</button>' : ''}</td></tr></table>
       <div class="fin-budtabs"><button data-bt="in"><small>수입 예산</small><b data-bti></b></button><button data-bt="out"><small>지출 예산</small><b data-bto></b></button></div>
       <div class="fin-budline" data-budline></div>
       <div class="fin-budget-grid" data-bgrid><div data-in></div><div data-out></div></div>
@@ -2987,6 +3087,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     $('[data-fy]', m).addEventListener('change', e => { st.budgetFy = Number(e.target.value); viewBudget(m); });
     $('[data-carry]', m).addEventListener('input', e => { const v = digits(e.target.value); e.target.value = v ? won(v) : ''; carry = Number(v) || 0; });
     $('[data-carry]', m).addEventListener('change', () => draw());
+    $('[data-yprep]', m)?.addEventListener('click', () => openYearPrep(fy, false));
     $('[data-calc]', m)?.addEventListener('click', async () => {
       busy(true);
       try {
@@ -3517,7 +3618,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
           <li>새 해가 되면 지난해 항목표가 그대로 복사되어 시작됩니다. 새해에 할 일은 바로 아래 <b>11번</b>을 보세요.</li></ul>
 
         <h3 id="g-newyear">11. 새해 시작할 때 <small>(새 회계년도 시작할 때)</small> ${badge('재정부장')}</h3>
-        <p>새 회계연도는 따로 [시작] 단추가 없습니다. 1월(결산월 다음 달)이 되면 화면이 <b>새 회계연도를 기본으로</b> 보여 주고, 지난해 항목도 <b>그대로 복사</b>해 둡니다. 아래 순서대로만 하면 됩니다.<br><b>다시 써야 하는 것은 하나도 없습니다.</b> 1~2번은 12월 31일까지 넣어 온 지난해 기록을 <b>마무리하고 확인</b>하는 일이고, 3번은 자동으로 복사된 항목을 <b>훑어보는</b> 일입니다.</p>
+        <p>그해 <b>마지막 주일</b>(결산하는 날)부터 재정부장·담임목사 화면에 <b>[새 회계연도 준비]</b> 창이 뜹니다. [실행]을 누르면 <b>모든 회계</b>의 지난해 항목표와 차기이월이 새해로 넘어갑니다(아래 3·5번이 한 번에 됨). 1번 마무리를 끝낸 뒤에 누르세요. 창을 닫아도 마칠 때까지 왼쪽 위에 빨간 <b>[새해 준비하기]</b> 단추가 남아 있습니다.<br><b>다시 써야 하는 것은 하나도 없습니다.</b> 1~2번은 12월 31일까지 넣어 온 지난해 기록을 <b>마무리하고 확인</b>하는 일이고, 3번은 자동으로 복사된 항목을 <b>훑어보는</b> 일입니다.</p>
         <table class="fin-list fin-gtable fin-gsteps"><thead><tr><th>순서</th><th>할 일</th><th>어디서</th></tr></thead><tbody>
           <tr><td>1</td><td class="left"><b>지난해 마무리</b>: 12월 마지막 주일 헌금·12월 지출 중 아직 안 넣은 것만 마저 넣고, 통장 잔액과 결산서 차기이월이 맞는지 확인 (이미 넣은 것은 그대로 둠)</td><td class="left">기간단위검색(결산)</td></tr>
           <tr><td>2</td><td class="left"><b>지난해 결산서 뽑기</b>: 회계년도를 지난해로 두고 [검색] → [인쇄]·[엑셀 저장] (공동의회·감사 자료)</td><td class="left">기간단위검색(결산)</td></tr>
