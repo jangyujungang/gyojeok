@@ -467,7 +467,7 @@
     menuOpen(false);
     render();
     window.scrollTo(0, 0);
-    yearAgain();
+    const yp = $('[data-yearprep]'); if (yp) yp.hidden = true;                      // 메뉴를 누르면 새해 준비 창은 숨음
   }
   const footer = () => `<div class="fin-foot">Copyrights® ${esc(O.churchName)} · 교적·재정 관리</div>`;
   const title = t => `<h2 class="fin-title">${esc(t)}</h2>`;
@@ -2991,7 +2991,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         differ: was !== carry && (was !== 0 || !!cur.rolledAt) };
     }));
   }
-  // 디모데처럼: 창 밖을 누르면 숨고(누른 것은 그대로 눌림), 메뉴나 재정종류를 바꾸면 하던 단계 그대로 다시 나타남
+  // 디모데처럼: 메뉴나 창 밖을 누르면 숨고(누른 것은 그대로 눌림), 재정종류를 바꾸면 하던 단계 그대로 다시 나타남
   function yearAgain() {
     const box = $('[data-yearprep]');
     if (box && ls.get('gj_fin_yearlater', '') !== today()) box.hidden = false;
