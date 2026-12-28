@@ -125,7 +125,7 @@
     if (!data) {
       for (let y = fy - 1; y >= fy - 5 && !data; y--) {
         const p = await F.getDoc(F.doc(db, 'finance', book, 'years', String(y))).catch(() => null);
-        if (p && p.exists()) data = { ...p.data(), budget: {}, copiedFrom: y };
+        if (p && p.exists()) data = { items: p.data().items, budget: {}, copiedFrom: y };   // 항목표만 (지난해 전기이월은 가져오지 않음)
       }
       if (!data) { const def = DEFAULT_BOOKS.find(x => x.id === book); data = { items: def ? def.items.map(([code, level, name, kind]) => ({ code, level, name, kind })) : [], budget: {} }; }
       if (canManage()) await F.setDoc(F.doc(db, 'finance', book, 'years', String(fy)), { items: data.items, budget: data.budget || {}, updatedAt: nowIso(), updatedBy: FS.email }).catch(() => {});
@@ -3071,6 +3071,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     const ro = !canManage();
     const bud = { ...(yr.budget || {}) };
     let carry = Number(yr.carryIn) || 0;
+    const was = { bud: { ...bud }, carry };                                        // 저장할 때 고친 것만 보내려고
     m.innerHTML = `${title('예산')}
       <div class="fin-note">※ ${esc(bookName(st.book))} · ${fy} 회계연도. 맨 아래 항목에 예산을 넣으면 위 항목은 자동으로 더해집니다. <b>전기이월</b>은 지난 회계연도에서 넘어온 돈입니다.
         ${ro ? '<br>재정부장·담임목사만 고칠 수 있습니다.' : ''}</div>
@@ -3123,7 +3124,10 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       const { F, db } = await fs();
       busy(true);
       try {
-        await F.setDoc(F.doc(db, 'finance', st.book, 'years', String(fy)), { budget: bud, carryIn: carry, updatedAt: nowIso(), updatedBy: FS.email }, { merge: true });
+        // 고친 칸만 저장: 그사이 다른 기기에서 넣은 전기이월·예산을 옛 값으로 덮지 않게. 지운 칸은 0으로 보내야 서버에서도 지워짐
+        const diff = {};
+        new Set([...Object.keys(was.bud), ...Object.keys(bud)]).forEach(c => { const v = Number(bud[c]) || 0; if (v !== (Number(was.bud[c]) || 0)) diff[c] = v; });
+        await F.setDoc(F.doc(db, 'finance', st.book, 'years', String(fy)), { ...(Object.keys(diff).length ? { budget: diff } : {}), ...(carry !== was.carry ? { carryIn: carry } : {}), updatedAt: nowIso(), updatedBy: FS.email }, { merge: true });
         delete st.years[st.book + '/' + fy];
         toast('예산을 저장했습니다'); viewBudget(m);
       } catch (e) { toast(denied(e) ? '권한이 없습니다' : e.message); } finally { busy(false); }
