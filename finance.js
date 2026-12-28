@@ -364,7 +364,7 @@
     $('[data-back]')?.addEventListener('click', back);
     $('[data-out]').addEventListener('click', () => { leave(); O.onLogout(); });
     $('[data-newtab]').addEventListener('click', () => window.open(location.href, '_blank', 'noopener'));
-    $('[data-book]').addEventListener('change', e => { st.book = e.target.value; ls.set('gj_fin_book2', st.book); if (st.rec) { st.rec.list = []; st.rec.searched = false; st.rec.code = ''; st.rec.editing = null; } if (st.srch) { st.srch.list = []; st.srch.searched = false; st.srch.code = ''; } render(); });
+    $('[data-book]').addEventListener('change', e => { st.book = e.target.value; ls.set('gj_fin_book2', st.book); if (st.rec) { st.rec.list = []; st.rec.searched = false; st.rec.code = ''; st.rec.editing = null; } if (st.srch) { st.srch.list = []; st.srch.searched = false; st.srch.code = ''; } render(); yearAgain(); });
     $$('[data-go]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); go(a.dataset.go); }));
     slimWatch();
     $('[data-menutoggle]').addEventListener('click', () => menuOpen(!$('.fin').classList.contains('menu-open')));
@@ -467,6 +467,7 @@
     menuOpen(false);
     render();
     window.scrollTo(0, 0);
+    yearAgain();
   }
   const footer = () => `<div class="fin-foot">Copyrights® ${esc(O.churchName)} · 교적·재정 관리</div>`;
   const title = t => `<h2 class="fin-title">${esc(t)}</h2>`;
@@ -2990,9 +2991,14 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         differ: was !== carry && (was !== 0 || !!cur.rolledAt) };
     }));
   }
-  // 창이 떠 있어도 뒤의 메뉴와 단추를 그대로 쓸 수 있음 (결산서를 보며 금액을 맞춰 볼 수 있게)
+  // 디모데처럼: 창 밖을 누르면 숨고(누른 것은 그대로 눌림), 메뉴나 재정종류를 바꾸면 하던 단계 그대로 다시 나타남
+  function yearAgain() {
+    const box = $('[data-yearprep]');
+    if (box && ls.get('gj_fin_yearlater', '') !== today()) box.hidden = false;
+  }
   function openYearPrep(fy, auto) {
-    if ($('[data-yearprep]')) return;
+    const old = $('[data-yearprep]');
+    if (old) { old.hidden = false; return; }
     const [a, b] = fyRange(fy - 1);
     const box = document.createElement('div');
     box.className = 'fin-yp-wrap'; box.dataset.yearprep = '1';
@@ -3007,7 +3013,13 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     const body = $('[data-body]', box), next = $('[data-next]', box);
     const close = () => { if (auto && !box.dataset.done) ls.set('gj_fin_yearlater', today()); box.remove(); };
     $('[data-close]', box).addEventListener('click', close);
-    $('[data-x]', box).addEventListener('click', () => box.remove());                // 지금만 닫기 (다음에 열면 다시 뜸)
+    $('[data-x]', box).addEventListener('click', () => away());                      // 지금만 닫기
+    const away = () => { if (box.dataset.done) box.remove(); else box.hidden = true; };
+    const outside = e => {
+      if (!box.isConnected) return document.removeEventListener('pointerdown', outside, true);
+      if (!box.hidden && !box.contains(e.target) && !e.target.closest('[data-yearbar]')) away();
+    };
+    document.addEventListener('pointerdown', outside, true);
     $('[data-ok]', box).addEventListener('change', e => { next.disabled = !e.target.checked; });
     let rows = null;
     const picked = () => $$('[data-yb]', box).filter(x => x.checked).map(x => rows.find(r => r.id === x.dataset.yb));
