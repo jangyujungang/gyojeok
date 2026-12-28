@@ -3802,12 +3802,13 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         const parsed = await readOldFiles(Array.from($('[data-files]', m).files || []));
         delete st.years[st.book + '/' + fyOf(a)];                                     // 다른 분이 항목을 고쳤을 수 있으니 새로 읽음
         const R = await buildReport(st.book, fyOf(a), a, b);
-        out.innerHTML = matchInside(R) + matchFiles(R, parsed);
+        out.innerHTML = matchInside(R) + await matchFiles(R, parsed);
       } catch (e) { out.innerHTML = `<div class="fin-panel fin-err">${esc(e.message)}</div>`; } finally { busy(false); }
     });
   }
   const mSum = l => l.reduce((t, e) => t + (Number(e.amount) || 0), 0);
   const mTable = (head, rows) => `<div class="fin-aggwrap"><table class="fin-list fin-entries" data-nobar="1"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, 300).join('')}</tbody></table></div>${rows.length > 300 ? `<p class="fin-muted">모두 ${won(rows.length)}줄 가운데 300줄만 보입니다.</p>` : ''}`;
+  const mNote = html => `<div class="fin-panel" style="text-align:left"><b>☞ 확인해 볼 것</b> ${html}</div>`;
   const mBox = (ok, html) => `<div class="fin-panel ${ok ? '' : 'fin-err'}" style="text-align:left">${ok ? '<b class="fin-ok">✔</b>' : '<b class="fin-bad">✘</b>'} ${html}</div>`;
   function matchInside(R) {
     const cur = R.list.filter(e => e.date >= R.from && e.date <= R.to), kind = k => cur.filter(e => (e.kind || 'in') === k), ins = kind('in');
@@ -3824,19 +3825,38 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       ['교인에게 연결됨', linked, '나옴'], ['교인 외 (등록)', donor, '나옴'], ['이름만 적힘 (무ID)', text, '<b>무ID</b>로 나옴'], ['교적에서 지워진 분', gone, '<b>안 나옴</b>']
     ].map(([n, l, r]) => `<tr><td class="left">${n}</td><td>${won(l.length)}</td><td class="num">${won(mSum(l))}</td><td>${l.length ? r : ''}</td></tr>`).concat(`<tr class="total"><td class="left">합 계</td><td>${won(ins.length)}</td><td class="num">${won(mSum(ins))}</td><td></td></tr>`))}`;
     const same = [...text.filter(e => names.has(norm(e.nameText))).reduce((g, e) => { const k = norm(e.nameText), x = g.get(k) || { name: e.nameText, n: 0, sum: 0, who: names.get(k) }; x.n++; x.sum += Number(e.amount) || 0; return g.set(k, x); }, new Map()).values()].sort((x, y) => y.sum - x.sum);
-    h += mBox(!same.length, same.length ? `이름만 적혔는데 <b>교인과 이름이 같은 분 ${same.length}명</b>입니다. 그분의 헌금이면 영수증에서 빠지니 [가족단위검색]의 [무ID검색]으로 연결해 주세요. 이름만 같은 다른 분일 수도 있으니 확인하고 연결하세요.` : '이름만 적힌 기록 가운데 교인과 이름이 같은 분은 없습니다.');
+    h += same.length ? mNote(`계산 오류가 아닙니다. 교인 번호 없이 이름만 적힌 헌금 가운데 <b>교인과 이름이 같은 분이 ${same.length}명</b> 있습니다. 그분의 헌금이면 영수증에서 빠지니 [가족단위검색]의 [무ID검색]으로 연결할 수 있습니다. 이름만 같은 다른 분일 수도 있으니 먼저 확인하고, 디모데와 함께 쓰는 동안에는 디모데에서도 똑같이 고쳐 주세요.`) : mBox(true, '이름만 적힌 기록 가운데 교인과 이름이 같은 분은 없습니다.');
     if (same.length) h += mTable(['이름', '건수', '금액', '같은 이름의 교인'], same.map(x => `<tr><td>${esc(x.name)}</td><td>${x.n}</td><td class="num">${won(x.sum)}</td><td>${x.who}명</td></tr>`));
     if (gone.length) h += mBox(false, '교적에서 지워진 분의 헌금') + mTable(['날짜', '항목', '금액'], gone.map(e => `<tr><td>${compact(e.date)}</td><td class="left">${esc(e.itemName || e.code)}</td><td class="num">${won(e.amount)}</td></tr>`));
     return h;
   }
-  function matchFiles(R, parsed) {
+  // 다른 회계의 파일인지: 파일의 항목 절반 이상이 이 회계에 없으면, 가장 많이 맞는 회계를 찾음
+  async function wrongBook(f, fy) {
+    const rate = yr => {
+      const codes = new Set(((yr && yr.items) || []).map(i => i.code)), paths = new Set([...fullPaths(yr, 'in').keys()]);
+      itemsOf(yr, 'in').forEach(i => paths.add(norm(itemPath(yr, i.code))));
+      const hit = f.items.length ? f.items.map(i => codes.has(i.code)) : f.incList.length ? f.incList.map(r => codes.has(r.code)) : f.inc.map(r => paths.has(norm(r.path)));
+      return hit.length ? hit.filter(Boolean).length / hit.length : 1;
+    };
+    if (rate(st.years[st.book + '/' + fy]) >= 0.5) return null;
+    let best = { r: 0.5, name: '' };
+    for (const b of st.books) if (b.id !== st.book) { const r = rate(await loadYear(b.id, fy).catch(() => null)); if (r > best.r) best = { r, name: bookName(b.id) }; }
+    return best;
+  }
+  async function matchFiles(R, parsed) {
     if (!parsed.length) return '';
     const yr = st.years[st.book + '/' + R.fy];
-    let h = '<h3 class="fin-sub">2. 디모데와 비교</h3>', used = 0;
+    let h = '<h3 class="fin-sub">2. 디모데와 비교</h3>';
+    const fit = [];
+    for (const f of parsed) {
+      const w = await wrongBook(f, R.fy);
+      if (!w) { fit.push(f); continue; }
+      h += mNote(`<b>${esc(f.name)}</b>은(는) ${w.name ? `<b>${esc(w.name)}</b> 파일로 보입니다` : '이 회계의 파일이 아닌 것 같습니다'}. 지금 재정종류가 <b>${esc(bookName(st.book))}</b>여서 비교하지 않았습니다. 왼쪽 위 재정종류를 ${w.name ? esc(w.name) + '로 ' : '파일과 똑같이 '}바꾸고 다시 [대조하기]를 눌러 주세요.`);
+    }
+    parsed = fit;
     parsed.forEach(f => { if (!f.items.length && !f.incList.length && !f.inc.length) h += mBox(false, `<b>${esc(f.name)}</b>: 비교할 내용을 찾지 못했습니다. 결산서, 상세 결산, 5.수입(헌금)기록 목록 파일인지, 엑셀에서 다시 저장한 파일은 아닌지 봐 주세요.`); });
     // 결산서: 항목마다 결산누계
     parsed.filter(f => f.items.length).forEach(f => {
-      used++;
       if (f.fy && f.fy !== R.fy) { h += mBox(false, `<b>${esc(f.name)}</b>: ${f.fy}년 결산서입니다. 기간을 ${f.fy}년으로 맞춰 주세요.`); return; }
       if (f.to && f.to !== R.to) { h += mBox(false, `<b>${esc(f.name)}</b>: 디모데 결산서는 ${compact(f.to)}까지인데 여기 기간은 ${compact(R.to)}까지입니다. 끝나는 날을 똑같이 맞춰 주세요.`); return; }
       const bad = [];
@@ -3852,7 +3872,6 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     // 수입 목록: 한 줄씩
     const lists = parsed.flatMap(f => f.incList), src = lists.length ? lists : parsed.flatMap(f => f.inc);
     if (src.length) {
-      used++;
       const byId = new Map((st.dir || []).filter(p => digits(p.legacyId)).map(p => [digits(p.legacyId), p]));
       const full = fullPaths(yr, 'in'), short = new Map();
       R.inc.items.forEach(i => { const k = norm(itemPath(yr, i.code)); short.set(k, (short.get(k) || []).concat(i.code)); });
