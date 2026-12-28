@@ -2990,12 +2990,14 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         differ: was !== carry && (was !== 0 || !!cur.rolledAt) };
     }));
   }
+  // 창이 떠 있어도 뒤의 메뉴와 단추를 그대로 쓸 수 있음 (결산서를 보며 금액을 맞춰 볼 수 있게)
   function openYearPrep(fy, auto) {
+    if ($('[data-yearprep]')) return;
     const [a, b] = fyRange(fy - 1);
     const box = document.createElement('div');
-    box.className = 'fin-modal'; box.dataset.yearprep = '1';
-    box.innerHTML = `<div class="fin-modal-in fin-yp">
-      <h3>${fy} 회계연도 준비</h3>
+    box.className = 'fin-yp-wrap'; box.dataset.yearprep = '1';
+    box.innerHTML = `<div class="fin-modal-in fin-yp" role="dialog" aria-label="${fy} 회계연도 준비">
+      <button class="fin-yp-x" data-x aria-label="창 닫기">✕</button><h3>${fy} 회계연도 준비</h3>
       <p>1년에 한 번 꼭 해야 하는 일입니다. 모든 회계를 한꺼번에 합니다.</p>
       <ul class="fin-yp-do"><li>${fy - 1}년 <b>항목표</b>를 ${fy}년에도 똑같이 씁니다.</li><li>${fy - 1}년 <b>차기이월</b>을 ${fy}년 <b>전기이월</b>로 넣습니다.</li></ul>
       <p class="fin-muted">${fy - 1}년 기록은 바뀌지 않습니다. ${fy}년에 이미 넣은 예산과 기록도 지워지지 않습니다.</p>
@@ -3005,6 +3007,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     const body = $('[data-body]', box), next = $('[data-next]', box);
     const close = () => { if (auto && !box.dataset.done) ls.set('gj_fin_yearlater', today()); box.remove(); };
     $('[data-close]', box).addEventListener('click', close);
+    $('[data-x]', box).addEventListener('click', () => box.remove());                // 지금만 닫기 (다음에 열면 다시 뜸)
     $('[data-ok]', box).addEventListener('change', e => { next.disabled = !e.target.checked; });
     let rows = null;
     const picked = () => $$('[data-yb]', box).filter(x => x.checked).map(x => rows.find(r => r.id === x.dataset.yb));
@@ -3024,7 +3027,10 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       busy(true); next.disabled = true;
       try {
         if (!rows) { rows = await yearPrepRows(fy); show(); return; }
-        const list = picked(), { F, db } = await fs(), w = F.writeBatch(db), at = nowIso();
+        const ids = picked().map(r => r.id), seen = JSON.stringify(rows.map(r => r.carry));
+        rows = await yearPrepRows(fy);                                              // 그사이 기록을 고쳤을 수 있어 다시 계산
+        if (JSON.stringify(rows.map(r => r.carry)) !== seen) { show(); toast('그사이 기록이 바뀌어 금액을 다시 계산했습니다. 확인하고 [실행]을 눌러 주세요.'); return; }
+        const list = rows.filter(r => ids.includes(r.id)), { F, db } = await fs(), w = F.writeBatch(db), at = nowIso();
         list.forEach(r => w.set(F.doc(db, 'finance', r.id, 'years', String(fy)),
           { ...(r.copy ? { items: r.items } : {}), carryIn: r.carry, rolledFrom: fy - 1, rolledAt: at, updatedAt: at, updatedBy: FS.email }, { merge: true }));
         await w.commit();
@@ -3488,7 +3494,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     ];
     const badge = t => `<span class="fin-gbadge">${t}</span>`;
     m.innerHTML = `${title('사용 설명서')}
-      <div class="fin-actions" style="justify-content:flex-start"><a class="fb fb-red" href="guide/" target="_blank" rel="noopener" style="text-decoration:none">📷 그림으로 보는 설명서</a><button class="fb fb-blue" data-gprint>설명서 인쇄</button></div>
+      <div class="fin-actions" style="justify-content:flex-start"><a class="fb fb-red" href="guide/" target="_blank" rel="noopener" style="text-decoration:none">📷 그림으로 보는 설명서</a> <button class="fb fb-blue" data-gprint>설명서 인쇄</button></div>
       <div class="fin-guide">
         <div class="fin-gbox"><b>이 프로그램은 지금까지 쓰던 재정 프로그램(디모데)과 같은 모양으로 만들었습니다.</b><br>
           메뉴 이름과 입력 순서가 거의 같으니, 하던 대로 하시면 됩니다. 다른 점만 잘 읽어 주세요.
@@ -3618,22 +3624,21 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
           <li>새 해가 되면 지난해 항목표가 그대로 복사되어 시작됩니다. 새해에 할 일은 바로 아래 <b>11번</b>을 보세요.</li></ul>
 
         <h3 id="g-newyear">11. 새해 시작할 때 <small>(새 회계년도 시작할 때)</small> ${badge('재정부장')}</h3>
-        <p>그해 <b>마지막 주일</b>(결산하는 날)부터 재정부장·담임목사 화면에 <b>[새 회계연도 준비]</b> 창이 뜹니다. [실행]을 누르면 <b>모든 회계</b>의 지난해 항목표와 차기이월이 새해로 넘어갑니다(아래 3·5번이 한 번에 됨). 1번 마무리를 끝낸 뒤에 누르세요. 창을 닫아도 마칠 때까지 왼쪽 위에 빨간 <b>[새해 준비하기]</b> 단추가 남아 있습니다.<br><b>다시 써야 하는 것은 하나도 없습니다.</b> 1~2번은 12월 31일까지 넣어 온 지난해 기록을 <b>마무리하고 확인</b>하는 일이고, 3번은 자동으로 복사된 항목을 <b>훑어보는</b> 일입니다.</p>
+        <p>그해 <b>마지막 주일</b>(결산하는 날)부터 재정부장·담임목사 화면에 <b>[새 회계연도 준비]</b> 창이 뜹니다. [실행]을 누르면 <b>모든 회계</b>의 지난해 항목표와 차기이월이 새해로 넘어갑니다. 창을 닫아도 마칠 때까지 왼쪽 위에 빨간 <b>[새해 준비하기]</b> 단추가 남아 있습니다.<br><b>다시 써야 하는 것은 하나도 없습니다.</b></p>
         <table class="fin-list fin-gtable fin-gsteps"><thead><tr><th>순서</th><th>할 일</th><th>어디서</th></tr></thead><tbody>
-          <tr><td>1</td><td class="left"><b>지난해 마무리</b>: 12월 마지막 주일 헌금·12월 지출 중 아직 안 넣은 것만 마저 넣고, 통장 잔액과 결산서 차기이월이 맞는지 확인 (이미 넣은 것은 그대로 둠)</td><td class="left">기간단위검색(결산)</td></tr>
+          <tr><td>1</td><td class="left"><b>지난해 마무리</b>: 12월 마지막 주일 헌금·12월 지출 중 아직 안 넣은 것만 마저 넣고, 통장 잔액과 결산서 차기이월이 맞는지 회계마다 확인 (이미 넣은 것은 그대로 둠)</td><td class="left">기간단위검색(결산)</td></tr>
           <tr><td>2</td><td class="left"><b>지난해 결산서 뽑기</b>: 회계년도를 지난해로 두고 [검색] → [인쇄]·[엑셀 저장] (공동의회·감사 자료)</td><td class="left">기간단위검색(결산)</td></tr>
-          <tr><td>3</td><td class="left"><b>새해 항목 훑어보기</b>: 회계연도를 새해로 고르면 지난해 항목이 <b>이미 복사되어</b> 있습니다. 새로 생긴 항목만 더하고, 없앨 항목은 이름 그대로 두면 됩니다 (손댈 것이 없으면 건너뜀)</td><td class="left">2.수입항목설정 · 3.지출항목설정</td></tr>
-          <tr><td>4</td><td class="left">새해 예산 입력</td><td class="left">4.예산</td></tr>
-          <tr><td>5</td><td class="left"><b>[지난해 결산으로 계산] → [저장]</b> (전기이월 넣기)</td><td class="left">4.예산 위쪽</td></tr>
-          <tr><td>6</td><td class="left">위 3~5를 <b>건축·선교·장학</b> 회계에도 똑같이</td><td class="left">위쪽 재정종류 바꾸기</td></tr>
-          <tr><td>7</td><td class="left">지난해 기부금 영수증 발급 (연말정산 때 요청이 몰림)</td><td class="left">가족단위검색(기부금증명서)</td></tr>
-          <tr><td>8</td><td class="left">재정부 사람이 바뀌었으면 권한 정리</td><td class="left">사용자 권한 관리</td></tr>
+          <tr><td>3</td><td class="left"><b>새 회계연도 준비</b>: ‘지난해 입력을 모두 마쳤고’에 체크 → [다음: 금액 확인하기] → 회계마다 금액이 결산서 차기이월과 같은지 보고 <b>[실행]</b></td><td class="left">저절로 뜨는 창 (왼쪽 빨간 단추)</td></tr>
+          <tr><td>4</td><td class="left"><b>새해 항목 훑어보기</b>: 새로 생긴 항목만 더하고, 없앨 항목은 그대로 두면 됩니다 (손댈 것이 없으면 건너뜀)</td><td class="left">2.수입항목설정 · 3.지출항목설정</td></tr>
+          <tr><td>5</td><td class="left"><b>새해 예산 입력</b>: 재정종류를 바꿔 가며 회계마다</td><td class="left">4.예산</td></tr>
+          <tr><td>6</td><td class="left">지난해 기부금 영수증 발급 (연말정산 때 요청이 몰림)</td><td class="left">가족단위검색(기부금증명서)</td></tr>
+          <tr><td>7</td><td class="left">재정부 사람이 바뀌었으면 권한 정리</td><td class="left">사용자 권한 관리</td></tr>
         </tbody></table>
         <p class="fin-gtip"><b>꼭 기억하세요</b><br>
-          · <b>전기이월은 누른 그 순간의 금액으로 저장됩니다.</b> 그 뒤에 지난해 기록을 고치거나 더 넣었다면 <b>[지난해 결산으로 계산] → [저장]을 다시</b> 눌러 주세요. 그러지 않으면 새해 결산서의 전기이월이 틀어집니다.<br>
-          · 그래서 5번(전기이월)은 <b>1번 마무리가 끝난 뒤</b>에 하세요.<br>
-          · 새해 항목은 <b>처음 열 때 한 번만</b> 지난해에서 복사됩니다. 12월에 미리 새해를 열어 본 뒤 지난해 항목을 고쳤다면, 새해 항목설정에서도 똑같이 고쳐 주세요.<br>
-          · 회계(일반·건축·선교·장학)마다 따로 합니다.</p>
+          · <b>전기이월은 [실행]을 누른 그 순간의 금액으로 저장됩니다.</b> 그 뒤에 지난해 기록을 고치거나 더 넣었다면, 4.예산에서 회계연도를 새해로 고르고 <b>[새 회계연도 준비]</b>를 눌러 한 번 더 실행해 주세요. 그러지 않으면 새해 결산서의 전기이월이 틀어집니다.<br>
+          · 그래서 3번은 <b>1번 마무리가 끝난 뒤</b>에 하세요.<br>
+          · 지난해 기록과 새해에 이미 넣은 예산·기록은 지워지지 않습니다. 새해에 이미 예산이나 기록이 있는 회계는 항목표도 그대로 둡니다.<br>
+          · 빨간 글씨 ‘지금 ○○’은 새해 전기이월에 이미 다른 금액이 들어 있다는 뜻입니다. 체크하고 실행한 회계만 바뀝니다.</p>
 
         <h3 id="g-users">12. 사용자 권한 관리 ${badge('담임목사')}</h3>
         <p>설정 → <b>사용자 관리</b> (또는 재정 왼쪽 메뉴 → <b>사용자 권한 관리</b>)에서 합니다.</p>

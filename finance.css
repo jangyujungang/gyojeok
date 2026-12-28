@@ -612,7 +612,13 @@ body.fin-mode .nav, body.fin-mode .topbar { display: none; }
 .fin-isch { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-left: 14px; padding-left: 14px; border-left: 1px solid #ccc; }
 @media (max-width: 640px) { .fin-isch { margin: 6px 0 0; padding: 0; border: 0; display: flex; } }
 
-/* 새 회계연도 준비 창 */
+/* 새 회계연도 준비 창: 오른쪽 아래에 뜨고, 뒤 화면은 그대로 쓸 수 있음 */
+.fin-yp-wrap { position: fixed; right: 16px; bottom: 16px; z-index: 150; width: min(540px, calc(100vw - 32px)); }
+.fin-yp-wrap .fin-yp { width: 100%; max-height: calc(100vh - 32px); overflow: auto; border: 2px solid var(--fin-red); box-shadow: 0 8px 28px rgba(0,0,0,.3); position: relative; }
+/* 창에 가린 단추도 화면을 밀어 올려 누를 수 있게 아래 여백을 둠 */
+.fin:has(> .fin-yp-wrap) { padding-bottom: 70vh; }
+.fin-yp-x { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; border: 0; background: none; color: #333; font-size: 20px; cursor: pointer; }
+.fin-yp-x:hover { background: #eee; }
 .fin-yp { width: min(620px, 100%); font-size: 16px; line-height: 1.6; }
 .fin-yp h3 { font-size: 22px; }
 .fin-yp p { margin: 0 0 10px; }
@@ -621,6 +627,8 @@ body.fin-mode .nav, body.fin-mode .topbar { display: none; }
 .fin-yp-ok { display: block; margin: 14px 0; padding: 12px; border: 1px solid var(--fin-line); }
 .fin-yp-ok input, .fin-yp [data-yb] { width: 20px; height: 20px; vertical-align: -4px; }
 .fin-yp .fin-list { margin: 12px 0; }
+@media (max-width: 820px) { .fin-yp-wrap { left: 6px; right: 6px; bottom: 6px; width: auto; } .fin-yp-wrap .fin-yp { max-height: 62vh; } }
+@media print { .fin-yp-wrap { display: none; } }
 .fin-yp-done { font-size: 18px; }
 .fin-yp-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .fin-yp-btns .fb { flex: 1 1 200px; }
@@ -632,3 +640,11 @@ body.fin-mode .nav, body.fin-mode .topbar { display: none; }
   .fin-yp .fin-list td.num { white-space: nowrap; }
 }
 .fin-yearbar { display: block; grid-column: 1 / -1; flex: 1 1 100%; width: 100%; margin: 8px 0; padding: 10px; font-size: 16px; font-weight: 700; }
+
+/* 컴퓨터·태블릿: 창을 줄여 단추와 칸이 아랫줄로 넘어가도 서로 붙지 않게 (휴대폰은 위쪽 규칙이 따로 있음) */
+@media (min-width: 641px) {
+  .fin-form td > .fb, .fin-form td > .fi, .fin-form td > .fin-pwrap, .fin-form td > .fin-chk,
+  .fin-actions > .fb, .fin-actions > .fi, .fin-actions > .fin-pwrap { margin-top: 3px; margin-bottom: 3px; }
+  .fin-form td > .fi + .fb { margin-left: 4px; }
+  .fin-form td > .fb:not(.fb-save), .fin-actions > .fb { margin-right: 4px; }
+}
