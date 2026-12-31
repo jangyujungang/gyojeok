@@ -1616,9 +1616,9 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
 
   /* ====================== 전재정보고용 출력 (제직회) ======================
    * 기간 한 번만 고르면 모든 회계의 보고 양식을 한꺼번에: ① 일반회계 수입(작년 같은 기간 대비)·상황보고서
-   * ② 다른 회계 상황보고서 ③ 회계별 요약 ④ 일반회계 지출 내역. 재정 간사가 엑셀로 만들던 양식과 같은 순서·같은 칸
+   * ② 일반회계 지출 내역 ③ 다른 회계 상황보고서 ④ 회계별 요약. 재정 간사가 엑셀로 만들던 양식과 같은 순서·같은 칸
    */
-  const BR_PARTS = [['g', '일반회계 수입·상황보고서'], ['o', '다른 회계 상황보고서'], ['s', '회계별 요약'], ['e', '일반회계 지출 내역']];
+  const BR_PARTS = [['g', '일반회계 수입·상황보고서'], ['e', '일반회계 지출 내역'], ['o', '다른 회계 상황보고서'], ['s', '회계별 요약']];
   const shortDay = d => `${d.slice(2, 4)}.${d.slice(5, 7)}.${d.slice(8)}`;
   const monthEnd = (y, m) => ymd(new Date(y, m, 0));                              // m: 1~12
   const lastSundayIn = d => { const x = toDate(monthEnd(+d.slice(0, 4), +d.slice(5, 7))); x.setDate(x.getDate() - x.getDay()); return ymd(x); };
@@ -1715,6 +1715,10 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         <h2>${esc(G.name)} 상황보고서${range}</h2><div class="four"><table class="pt"><thead><tr><th>수입항목</th><th>금액</th><th>지출항목</th><th>금액</th></tr></thead><tbody>${lines}
         <tr${g}>${td('수입합계')}${nTd(G.inS)}${td('지출합계')}${nTd(G.outS)}</tr><tr${g}>${td('이월금')}${nTd(G.open)}${td('현금잔고')}${nTd(G.close)}</tr><tr${g}>${td('수입총계')}${nTd(G.inS + G.open)}${td('지출총계')}${nTd(G.outS + G.close)}</tr></tbody></table></div>`);
     }
+    // 지출 표 바탕색: 결산서와 같은 색. 맨 위 항목·합계는 진하게, 아래 항목이 있는 둘째 단계는 옅게
+    const shade = (r, i) => { const nx = G.R.exp.rows[i + 1], c = r.special || r.level === 0 ? BG[0] : r.level === 1 && nx && !nx.special && nx.level > 1 ? BG[1] : ''; return c ? ` style="background:${c}"` : ''; };
+    if (on('e')) pages.push(`<h2>${esc(G.name)} 지출 내역</h2>${cap}<table class="pt"><thead><tr><th>코드</th><th>분류항목</th><th>예산</th><th>이전결산누계</th><th>기간결산</th><th>결산누계</th><th>집행률</th><th>차액</th></tr></thead>
+      <tbody>${G.R.exp.rows.map((r, i) => `<tr${shade(r, i)}><td class="cd">${esc(r.code)}</td>${nameTd(r)}${nTd(r.B)}${nTd(r.P)}${nTd(r.C)}${nTd(r.T)}<td class="r" align="right">${esc(r.rate)}</td>${neg(r.diff)}</tr>`).join('')}</tbody></table>`);
     const mid = [];
     if (on('o')) B.books.filter(b => !b.isMain).forEach(b => {
       const split = memo && /특별/.test(b.name), I = boardLines(b, 'in', split), O2 = boardLines(b, 'out', split), last = b.last.length > 0;
@@ -1732,8 +1736,6 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         <tr class="b"${g}>${td('합계')}${nTd(T('open'))}${nTd(T('inS'))}${nTd(T('outS'))}${nTd(T('close'))}</tr></tbody></table></div>`);
     }
     if (mid.length) pages.push(mid.join(''));
-    if (on('e')) pages.push(`<h2>${esc(G.name)} 지출 내역</h2>${cap}<table class="pt"><thead><tr><th>코드</th><th>분류항목</th><th>예산</th><th>이전결산누계</th><th>기간결산</th><th>결산누계</th><th>집행률</th><th>차액</th></tr></thead>
-      <tbody>${G.R.exp.rows.map(r => `<tr${r.special || r.level === 0 ? g : ''}><td class="cd">${esc(r.code)}</td>${nameTd(r)}${nTd(r.B)}${nTd(r.P)}${nTd(r.C)}${nTd(r.T)}<td class="r" align="right">${esc(r.rate)}</td>${neg(r.diff)}</tr>`).join('')}</tbody></table>`);
     return `<div class="bs">${pages.join('<div class="pbk"></div>')}</div>`;
   }
   // 1원 검산: 표를 만드는 계산과 따로, 기록을 한 줄씩 다시 더해 모든 합계와 맞춰 봄. 틀린 곳을 돌려줌
@@ -3813,7 +3815,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         <ul><li><b>기간단위검색(결산)</b>: 회계년도와 기간을 고르고 [검색]. 예전 결산서와 같은 모양·같은 계산(이전결산누계·기간결산·결산누계·예산 대비 %·차액·전기이월·차기이월)으로 나옵니다.
             <b>[기간선택]</b>을 누르면 기간선택 창이 열립니다. 왼쪽 연도 목록에서 해를 고르고 <b>1/4분기·상반기·전체·1월~12월</b>을 누르거나, <b>오늘·이번주·당월</b>을 누릅니다. 양옆 <b>&lt; &gt;</b>는 하루·한 주·한 달씩 앞뒤로 옮깁니다. 이번주는 일요일 시작/월요일 시작을 고를 수 있습니다. 누르면 바로 검색되고, <b>☐ 계속검색</b>에 체크하면 창이 열린 채로 남아 이것저것 바꿔 볼 수 있습니다.</li>
           <li><b>결산 [인쇄]</b>: 누르면 인쇄할 모양을 고르는 창이 나옵니다. 정식 인쇄(이전결산누계 포함/빼고, 수입만, 지출만), 상황 보고서(맨 위 항목만 / 두 단계까지, 수입·지출을 한 장에), 상세 인쇄(결산서 + 기록 한 줄씩), 헌금항목별 교인목록(배우자·비고 포함 고르기), 수입내역서, 지출내역서, 월간보고서 중에서 고르고 <b>[실행]</b>을 누릅니다. <b>☐ 결재라인 숨기기</b>에 체크하면 결재란 없이 인쇄합니다. 마지막에 고른 것을 기억합니다.</li>
-          <li><b>전재정보고용 출력(제직회)</b>: 제직회 재정보고 양식을 <b>모든 회계</b> 한꺼번에 만듭니다. <b>1-2월 … 11-12월</b>을 누르면 바로 나옵니다. 분기·반기·한 달·전체는 <b>[기간선택]</b>에서 고릅니다. 일반회계 수입(작년 같은 기간과 비교)·상황보고서, 다른 회계 상황보고서, 회계별 요약, 일반회계 지출 내역 순서이고 넣을 것을 고를 수 있습니다. 작년 기간은 저절로 맞춰지며 고칠 수 있습니다. 작년 칸은 <b>작년 기록이 앱에 있어야</b> 채워집니다.</li>
+          <li><b>전재정보고용 출력(제직회)</b>: 제직회 재정보고 양식을 <b>모든 회계</b> 한꺼번에 만듭니다. <b>1-2월 … 11-12월</b>을 누르면 바로 나옵니다. 분기·반기·한 달·전체는 <b>[기간선택]</b>에서 고릅니다. 일반회계 수입(작년 같은 기간과 비교)·상황보고서, 일반회계 지출 내역, 다른 회계 상황보고서, 회계별 요약 순서이고 넣을 것을 고를 수 있습니다. 작년 기간은 저절로 맞춰지며 고칠 수 있습니다. 작년 칸은 <b>작년 기록이 앱에 있어야</b> 채워집니다.</li>
           <li><b>주간 재정장부(전체 인쇄)</b>: 한 주(주일~토요일)의 <b>모든 회계</b>(일반·건축·장학·선교 …)를 한 번에 인쇄합니다. 회계별 요약(지난주까지 잔액·이번 주 수입·지출·잔액) 다음에, 회계마다 수입은 항목별로 ‘헌금자 (배우자) 금액’을 세 칸씩 나란히 적고 항목 합계 옆에 <b>온라인·오프라인 합계</b>를 따로 적습니다(온라인 입금은 이름 옆 <b>✔</b>). 지출은 날짜·분류항목·금액·적요, 항목 합계, 소계·누계가 나옵니다. 회계마다 새 쪽으로 넘기지 않고 이어서 인쇄해 종이를 아낍니다. 그 주 입력을 모두 마친 뒤 주일 날짜를 넣고 [만들기] → [인쇄]. 아무 날짜를 넣어도 그 주 주일로 맞춰지고, ◀ 지난 주 / 다음 주 ▶로 옮길 수 있습니다. 결재란·배우자는 넣을지 고를 수 있습니다.</li>
           <li><b>분개장검색</b>: 날짜 순서로 수입·지출을 한 줄씩 봅니다.</li>
           <li><b>현금출납장</b>: 날짜별 들어온 돈, 나간 돈, 남은 돈(잔액)을 봅니다.</li>
