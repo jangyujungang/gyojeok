@@ -1096,7 +1096,8 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     catch (e) { throw fail(e, '기록을 읽을'); }
     return snap.docs.map(d => ({ ...d.data(), id: d.id })).filter(e => !e.deleted);
   }
-  const pct = (a, b) => { if (!b) return '0%'; const v = Math.round(a / b * 1000) / 10; return (Number.isInteger(v) ? v : v.toFixed(1)) + '%'; };
+  // 반올림까지 디모데와 같게: ÷예산 ×100 ×10 순서로 곱하고, 정확히 반이면 짝수 쪽으로 (51.75→51.7, 59.25→59.2, 98.75→98.8)
+  const pct = (a, b) => { if (!b) return '0%'; const x = a / b * 100 * 10, f = Math.floor(x), v = (x - f === 0.5 ? f + (f % 2 ? 1 : 0) : Math.round(x)) / 10; return (Number.isInteger(v) ? v : v.toFixed(1)) + '%'; };
   // 항목별 합계 → 위 항목은 아래 항목 합 (자기 코드로 직접 들어간 금액도 더함)
   function rollUp(items, own) {
     const out = items.map(it => ({ ...it, v: own[it.code] || 0 }));
@@ -1652,7 +1653,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
           const i = li.findIndex(it => it.code === c); let up = '';               // 올해 없어진 항목: 올해도 있는 위 항목에 더함
           for (let j = i - 1, lv = i < 0 ? 0 : li[i].level; j >= 0 && lv > 0 && !up; j--) if (li[j].level < lv) { lv = li[j].level; if (has(li[j].code)) up = li[j].code; }
           if (up) put[up] = (put[up] || 0) + v;
-          gone.push({ code: c, name: i < 0 ? c : li[i].name, v });
+          gone.push({ code: c, name: i < 0 ? c : li[i].name, v, lost: !up });
         });
         const by = Object.fromEntries(rollUp(items, put).map(it => [it.code, it.v]));
         const renamed = li.filter(l => own[l.code] && items.some(it => it.code === l.code && norm(it.name) !== norm(l.name))).map(l => ({ from: l.name, to: items.find(it => it.code === l.code).name }));
@@ -1735,6 +1736,28 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       <tbody>${G.R.exp.rows.map(r => `<tr${r.special || r.level === 0 ? g : ''}><td class="cd">${esc(r.code)}</td>${nameTd(r)}${nTd(r.B)}${nTd(r.P)}${nTd(r.C)}${nTd(r.T)}<td class="r" align="right">${esc(r.rate)}</td>${neg(r.diff)}</tr>`).join('')}</tbody></table>`);
     return `<div class="bs">${pages.join('<div class="pbk"></div>')}</div>`;
   }
+  // 1원 검산: 표를 만드는 계산과 따로, 기록을 한 줄씩 다시 더해 모든 합계와 맞춰 봄. 틀린 곳을 돌려줌
+  function boardCheck(B, memo) {
+    const bad = [], raw = (l, k) => l.reduce((t, e) => (e.kind || 'in') === k ? t + (Number(e.amount) || 0) : t, 0);
+    let n = 0;
+    const eq = (what, a, b) => { n++; if (a !== b) bad.push(`${what}: ${won(a)}원 / 기록을 다시 더하면 ${won(b)}원 (${won(a - b)}원 차이)`); };
+    B.books.forEach(b => {
+      const carry = Number(b.yr.carryIn) || 0, all = b.R.list, before = all.filter(e => e.date < B.from), split = memo && /특별/.test(b.name);
+      eq(`${b.name} 수입합계`, b.inS, raw(b.cur, 'in')); eq(`${b.name} 지출합계`, b.outS, raw(b.cur, 'out'));
+      eq(`${b.name} 이월금`, b.open, carry + raw(before, 'in') - raw(before, 'out')); eq(`${b.name} 잔액`, b.close, carry + raw(all, 'in') - raw(all, 'out'));
+      eq(`${b.name} 작년 수입`, b.inc.sub, raw(b.last, 'in')); eq(`${b.name} 작년 지출`, b.exp.sub, raw(b.last, 'out'));
+      [['in', b.R.inc, b.inc], ['out', b.R.exp, b.exp]].forEach(([k, R, L]) => {
+        const w = `${b.name} ${k === 'in' ? '수입' : '지출'}`, S = (f, l) => l.reduce((t, x) => t + f(x), 0);
+        if (b.isMain) {
+          eq(`${w} 누계`, R.sub.T, raw(all, k));
+          const known = Object.fromEntries(R.rows.map(x => [x.code, x])), own = ownSum(b.cur, k);
+          b.yr.items.filter(it => it.kind === k).forEach(it => eq(`${w} ${it.name}`, known[it.code].C, codesUnder(b.yr, it.code).reduce((t, c) => t + (own[c] || 0), 0)));
+          if (k === 'in') eq(`${w} 작년 항목 합`, S(x => L.by[x.code] || 0, R.rows.filter(x => !x.special && x.level === 0)) + S(x => x.v, L.gone.filter(x => x.lost)), raw(b.last, k));
+        } else { const l = boardLines(b, k, split); eq(`${w} 항목 합`, S(x => x.C, l), raw(b.cur, k)); eq(`${w} 작년 항목 합`, S(x => x.L, l), raw(b.last, k)); }
+      });
+    });
+    return { n, bad };
+  }
   // 인쇄물에는 넣지 않고 화면에만 알리는 것
   function boardNotes(B) {
     const n = [];
@@ -1774,7 +1797,11 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       <div class="fin-report fin-wkb" data-out><div class="fin-panel">기간을 고르고 [만들기]를 누르세요.</div></div>${footer()}`;
     const el = x => $(x, m), val = k => parseDay(el(`[data-${k}]`).value);
     const save = () => ls.set('gj_fin_board', { sign: s.sign, base: s.base, memo: s.memo, parts: s.parts });
-    const draw = () => { el('[data-notes]').innerHTML = boardNotes(s.B); el('[data-out]').innerHTML = prWrap(boardHtml(s.B, s)); };
+    const draw = () => {
+      s.C = boardCheck(s.B, s.memo);
+      el('[data-notes]').innerHTML = (s.C.bad.length ? `<div class="fin-panel fin-err" style="text-align:left"><b class="fin-bad">✕ 합계가 맞지 않습니다. 바로잡기 전에는 인쇄되지 않습니다.</b><br>${s.C.bad.map(x => '· ' + esc(x)).join('<br>')}<br><small>항목표에 없는 코드로 들어간 기록이 있으면 이렇게 됩니다. [2.수입항목설정]·[3.지출항목설정]을 확인해 주세요.</small></div>`
+        : `<div class="fin-panel" style="text-align:left"><b class="fin-ok">✔</b> 기록을 한 줄씩 다시 더해 <b>합계 ${s.C.n}곳을 확인했고, 1원도 다르지 않습니다.</b></div>`) + boardNotes(s.B); el('[data-out]').innerHTML = prWrap(boardHtml(s.B, s));
+    };
     const same = () => s.B && s.B.from === val('from') && s.B.to === val('to') && s.B.lf === val('lf') && s.B.lt === val('lt');
     const setP = (a, b) => { s.from = a; s.to = b; s.last = lastYearOf(a, b); el('[data-from]').value = compact(a); el('[data-to]').value = compact(b); el('[data-lf]').value = compact(s.last[0]); el('[data-lt]').value = compact(s.last[1]); };
     const run = async () => {
@@ -1793,7 +1820,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     $$('[data-part]', m).forEach(x => x.addEventListener('change', () => { s.parts = { ...s.parts, [x.dataset.part]: x.checked }; save(); if (s.B) draw(); }));
     $$('[data-o]', m).forEach(x => x.addEventListener('change', () => { s[x.dataset.o] = x.checked; save(); if (s.B) draw(); }));
     el('[data-go2]').addEventListener('click', run);
-    const ready = () => { if (!same()) { toast('먼저 [만들기]를 눌러 주세요'); return false; } if (BR_PARTS.every(([k]) => s.parts[k] === false)) { toast('넣을 것을 하나 이상 골라 주세요'); return false; } return true; };
+    const ready = () => { if (!same()) { toast('먼저 [만들기]를 눌러 주세요'); return false; } if (BR_PARTS.every(([k]) => s.parts[k] === false)) { toast('넣을 것을 하나 이상 골라 주세요'); return false; } if (s.C && s.C.bad.length) { toast('합계가 맞지 않아 인쇄할 수 없습니다. 위의 빨간 글을 확인해 주세요'); return false; } return true; };
     el('[data-print]').addEventListener('click', () => { if (ready()) printHtml(boardTitle(s.B), prWrap(boardHtml(s.B, s))); });
     el('[data-xls]').addEventListener('click', () => { if (ready()) downloadHtmlXls(`재정보고_${compact(s.B.from)}-${compact(s.B.to)}`, boardHtml(s.B, s)); });
     if (s.B && same()) draw();
