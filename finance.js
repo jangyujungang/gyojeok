@@ -36,7 +36,7 @@
 
   const MENU_MAIN = [
     ['income', '5.수입(헌금)기록'], ['incomeSearch', '6.수입검색'], ['expense', '7.지출기록 및 검색'],
-    ['period', '기간단위검색(결산)'], ['weekbook', '주간 재정장부(전체 인쇄)'], ['journal', '분개장검색'], ['cashbook', '현금출납장'], ['weekly', '월간주별집계표'], ['monthly', '년간월별집계표'],
+    ['period', '기간단위검색(결산)'], ['weekbook', '주간 재정장부(전체 인쇄)'], ['board', '전재정보고용 출력(제직회)'], ['journal', '분개장검색'], ['cashbook', '현금출납장'], ['weekly', '월간주별집계표'], ['monthly', '년간월별집계표'],
     ['family', '가족단위검색(기부금증명서)'], ['requests', '기부금증명서 신청함'], ['sign', '결재란설정']
   ];
   const MENU_YEAR = [['closeMonth', '1.결산월설정'], ['incomeItems', '2.수입항목설정'], ['expenseItems', '3.지출항목설정'], ['budget', '4.예산']];
@@ -479,7 +479,7 @@
       m.innerHTML = `${title('재정')}<div class="fin-panel">아직 회계가 만들어지지 않았습니다. 재정부장이나 담임목사가 재정 화면을 한 번 열면 기본 회계가 만들어집니다.</div>${footer()}`;
       return;
     }
-    const views = { import: viewImport, expense: viewExpense, journal: m2 => viewLedger(m2, 'journal'), cashbook: m2 => viewLedger(m2, 'cash'), weekly: m2 => viewAgg(m2, 'week'), monthly: m2 => viewAgg(m2, 'month'), family: viewFamily, requests: viewRequests, weekbook: viewWeekBook, period: viewReport, budget: viewBudget, sign: viewSign, income: viewIncome, incomeSearch: viewSearch, incomeItems: m2 => viewItems(m2, 'in'), expenseItems: m2 => viewItems(m2, 'out'), closeMonth: viewCloseMonth, password: viewPassword, guide: viewGuide, theme: viewTheme, dir: viewDir, donors: viewDonors, security: viewSecurity, verify: viewVerify, match: viewMatch, install: viewInstall };
+    const views = { import: viewImport, expense: viewExpense, journal: m2 => viewLedger(m2, 'journal'), cashbook: m2 => viewLedger(m2, 'cash'), weekly: m2 => viewAgg(m2, 'week'), monthly: m2 => viewAgg(m2, 'month'), family: viewFamily, requests: viewRequests, weekbook: viewWeekBook, board: viewBoard, period: viewReport, budget: viewBudget, sign: viewSign, income: viewIncome, incomeSearch: viewSearch, incomeItems: m2 => viewItems(m2, 'in'), expenseItems: m2 => viewItems(m2, 'out'), closeMonth: viewCloseMonth, password: viewPassword, guide: viewGuide, theme: viewTheme, dir: viewDir, donors: viewDonors, security: viewSecurity, verify: viewVerify, match: viewMatch, install: viewInstall };
     if (st.view === 'roles' && isOwner()) return viewRoles(m);
     if (views[st.view]) return views[st.view](m);
     const all = MENU_MAIN.concat(MENU_YEAR, MENU_ADMIN);
@@ -1289,6 +1289,8 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     .pr .pbk{page-break-before:always;break-before:page} .pr .none{color:#666;margin:4px 0 8px}
     .pr table.wk-in{table-layout:fixed} .pr .wk-in td{overflow:hidden;white-space:nowrap;text-overflow:ellipsis} .pr .wk-in tr.gh td,.pr .wk-in tr.st td,.pr .wk-in tr.tt td{white-space:normal} .pr .wsp{height:10px} .pr .wk-in col.cn{width:22%} .pr .wk-in col.ca{width:11.33%} .pr .wk-in td.wn{border-right:0} .pr .wk-in td.n{border-left:0}
     .pr .wk-in tbody tr:not(.gh):not(.st) td{border-top:1px solid #ddd;border-bottom:1px solid #ddd} .pr .wk-in tr.st td,.pr .wk-in tr.tt td{text-align:right}
+    .pr .bs .pt .r{text-align:right;white-space:nowrap} .pr .bs h2{margin:16px 0 5px} .pr .bs h2.big{font-size:23px;margin:0 0 8px} .pr .bs p.lc{margin:0 0 3px} .pr .bs p.ft{margin:0;font-size:10px;color:#333} .pr .bs tr.b td{font-weight:700} .pr .bs .keep{break-inside:avoid;page-break-inside:avoid}
+    .pr .bs .pt th{background:#d9d9d9;white-space:normal} .pr .bs .pt td{border-color:#444} .pr .bs .pt td.cd{font-size:9.5px;width:42px} .pr .bs .four table,.pr .bs .six table,.pr .bs .five table{table-layout:fixed;font-size:12.5px} .pr .bs .four td,.pr .bs .six td,.pr .bs .five td{padding:4px 7px;height:17px}
     .pr .on{font-size:12px} .pr .spl{font-weight:400;margin-left:6px} .pr h4 small{font-weight:400;margin-left:8px}
   </style>`;
   const prWrap = (html, landscape) => `${PR_CSS}${landscape ? '<style>@page{size:A4 landscape;margin:10mm}</style>' : ''}<div class="pr">${html}</div>`;
@@ -1609,6 +1611,192 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
     el('[data-print]').addEventListener('click', () => { if (ready()) printHtml(`주간 재정장부 ${compact(s.W.start)}`, prWrap(weekBookHtml(s.W, s))); });
     el('[data-xls]').addEventListener('click', () => { if (ready()) downloadHtmlXls(`주간재정장부_${compact(s.W.start)}-${compact(s.W.end)}`, weekBookHtml(s.W, s)); });
     if (s.W && s.W.start === s.start) draw();
+  }
+
+  /* ====================== 전재정보고용 출력 (제직회) ======================
+   * 기간 한 번만 고르면 모든 회계의 보고 양식을 한꺼번에: ① 일반회계 수입(작년 같은 기간 대비)·상황보고서
+   * ② 다른 회계 상황보고서 ③ 회계별 요약 ④ 일반회계 지출 내역. 재정 간사가 엑셀로 만들던 양식과 같은 순서·같은 칸
+   */
+  const BR_PARTS = [['g', '일반회계 수입·상황보고서'], ['o', '다른 회계 상황보고서'], ['s', '회계별 요약'], ['e', '일반회계 지출 내역']];
+  const shortDay = d => `${d.slice(2, 4)}.${d.slice(5, 7)}.${d.slice(8)}`;
+  const monthEnd = (y, m) => ymd(new Date(y, m, 0));                              // m: 1~12
+  const lastSundayIn = d => { const x = toDate(monthEnd(+d.slice(0, 4), +d.slice(5, 7))); x.setDate(x.getDate() - x.getDay()); return ymd(x); };
+  const wholeTo = d => d >= lastSundayIn(d);                                       // 그 달 마지막 주일까지 들어 있으면 한 달을 다 본 것
+  // 작년 같은 기간: 달 끝 주일까지 본 보고면 작년도 그 달 말일까지 (주일 날짜가 해마다 달라 한 주가 빠지지 않게)
+  function lastYearOf(from, to) {
+    const back = d => { const y = +d.slice(0, 4) - 1, m = +d.slice(5, 7), z = monthEnd(y, m), v = `${y}${d.slice(4)}`; return v > z ? z : v; };
+    return [back(from), wholeTo(to) ? monthEnd(+to.slice(0, 4) - 1, +to.slice(5, 7)) : back(to)];
+  }
+  // 지난해 항목표는 읽기만 함 (없다고 새로 만들지 않음)
+  async function peekYear(book, fy) {
+    const c = st.years[book + '/' + fy]; if (c) return c;
+    const { F, db } = await fs();
+    const d = await F.getDoc(F.doc(db, 'finance', book, 'years', String(fy))).catch(e => { throw fail(e, '지난해 항목을 읽을'); });
+    return d.exists() ? d.data() : null;
+  }
+  const ownSum = (list, kind) => list.reduce((o, e) => { if ((e.kind || 'in') === kind) o[e.code] = (o[e.code] || 0) + (Number(e.amount) || 0); return o; }, {});
+  async function buildBoard(fy, from, to, lf, lt) {
+    const main = (st.books.find(b => b.id === 'general') || st.books[0]).id;
+    const books = await Promise.all(st.books.map(async bk => {
+      const isMain = bk.id === main, lfy = fyOf(lf), [lStart] = fyRange(lfy);
+      const [R, lyr, lAll] = await Promise.all([buildReport(bk.id, fy, from, to), peekYear(bk.id, lfy), queryAll(bk.id, isMain ? lStart : lf, lt)]);
+      const yr = st.years[bk.id + '/' + fy], lItems = (lyr && lyr.items) || yr.items || [];
+      const cur = R.list.filter(e => e.date >= from && e.date <= to), last = lAll.filter(e => e.date >= lf && e.date <= lt);
+      const side = kind => {
+        const items = itemsOf(yr, kind), li = lItems.filter(it => it.kind === kind), has = c => items.some(it => it.code === c);
+        const own = ownSum(last, kind), put = {}, gone = [];
+        let sub = 0;
+        Object.entries(own).forEach(([c, v]) => {
+          sub += v;
+          if (has(c)) { put[c] = (put[c] || 0) + v; return; }
+          const i = li.findIndex(it => it.code === c); let up = '';               // 올해 없어진 항목: 올해도 있는 위 항목에 더함
+          for (let j = i - 1, lv = i < 0 ? 0 : li[i].level; j >= 0 && lv > 0 && !up; j--) if (li[j].level < lv) { lv = li[j].level; if (has(li[j].code)) up = li[j].code; }
+          if (up) put[up] = (put[up] || 0) + v;
+          gone.push({ code: c, name: i < 0 ? c : li[i].name, v });
+        });
+        const by = Object.fromEntries(rollUp(items, put).map(it => [it.code, it.v]));
+        const renamed = li.filter(l => own[l.code] && items.some(it => it.code === l.code && norm(it.name) !== norm(l.name))).map(l => ({ from: l.name, to: items.find(it => it.code === l.code).name }));
+        return { by, sub, gone, renamed };
+      };
+      const inc = side('in'), exp = side('out');
+      let lOpen = null;                                                           // 작년 같은 기간이 시작될 때 남아 있던 돈 (일반회계만)
+      if (isMain && lyr && lyr.carryIn !== undefined && lyr.carryIn !== null) {
+        const b4 = lAll.filter(e => e.date < lf), t = k => Object.values(ownSum(b4, k)).reduce((a, v) => a + v, 0);
+        lOpen = (Number(lyr.carryIn) || 0) + t('in') - t('out');
+      }
+      const open = R.inc.rows[R.inc.rows.length - 2].C, close = R.exp.rows[R.exp.rows.length - 2].C;
+      return { id: bk.id, name: bk.name, isMain, R, yr, lItems, cur, last, inc, exp, lOpen, open, close, inS: R.inc.sub.C, outS: R.exp.sub.C };
+    }));
+    return { fy, from, to, lf, lt, books, main: books.find(b => b.isMain), hasLast: books.some(b => b.last.length) };
+  }
+  // 작년대비: 작년 금액 기준이 기본. 'ty' 는 예전 엑셀에서 쓰던 식(올해 금액으로 나눔)
+  const growth = (now, old, base) => { const d = base === 'ty' ? now : old; return d ? (Math.round((now - old) / d * 1000) / 10).toLocaleString('ko-KR', { minimumFractionDigits: 1 }) + '%' : ''; };
+  function boardTitle(B) {
+    const a = +B.from.slice(5, 7), z = +B.to.slice(5, 7), y = B.from.slice(0, 4);
+    if (B.from.slice(8) !== '01' || !wholeTo(B.to) || y !== B.to.slice(0, 4)) return `${y}년 재정보고 (${shortDay(B.from)}~${shortDay(B.to)})`;
+    return `${y}년 ${a === z ? a : `${a}-${z}`}월 재정보고`;
+  }
+  // 다른 회계: 금액이 있는 항목만 한 줄씩. memo 면 비고(적요)별로 나눔
+  function boardLines(b, kind, memo) {
+    const out = new Map(), items = itemsOf(b.yr, kind), li = b.lItems.filter(it => it.kind === kind);
+    const add = (list, k) => list.forEach(e => {
+      if ((e.kind || 'in') !== kind) return;
+      let i = items.findIndex(it => it.code === e.code); const it = items[i] || li.find(x => x.code === e.code);
+      if (!it) return;                                                            // 항목표에 없는 코드는 결산 합계에도 들지 않음
+      const nm = memo ? String((kind === 'out' ? e.memo || e.payee : e.memo) || '').trim() : '';
+      const key = e.code + '|' + norm(nm), r = out.get(key) || { ord: i < 0 ? 9999 : i, code: e.code, name: nm || it.name, plain: !nm, yr: i < 0 ? { items: li } : b.yr, C: 0, L: 0 };
+      r[k] += Number(e.amount) || 0; out.set(key, r);
+    });
+    add(b.cur, 'C'); add(b.last, 'L');
+    const l = [...out.values()].filter(r => r.C || r.L).sort((x, y) => x.ord - y.ord);
+    l.forEach(r => { if (r.plain && l.filter(x => x.plain && x.name === r.name).length > 1) r.full = fullPath(r.yr, r.code); });   // 같은 이름이 둘이면 위 항목까지
+    return l.map(r => ({ name: r.full || r.name, C: r.C, L: r.L }));
+  }
+  function boardHtml(B, { sign = false, base = 'ly', memo = true, parts = {} } = {}) {
+    const on = k => parts[k] !== false, G = B.main, yy = B.lf.slice(2, 4), L = B.hasLast;
+    const g = ' style="background:#d9d9d9"', cap = `<p class="lc">회계년도 : ${B.fy}년, 기간 : ${compact(B.from)}~${compact(B.to)}</p>`;
+    const range = `(${shortDay(B.from)}~${shortDay(B.to)})`, neg = v => `<td class="n"${v < 0 ? ' style="color:#c00"' : ''}>${won(v)}</td>`;
+    const td = t => `<td>${t}</td>`, e2 = td('') + td('');
+    const nameTd = r => `<td style="white-space:nowrap">${'　'.repeat(r.level)}${esc(r.name)}</td>`;
+    const pages = [];
+    if (on('g')) {
+      const lt = G.lOpen === null ? null : G.inc.sub + G.lOpen;
+      const row = r => {
+        const l = !L ? null : r.code === '999901' ? G.inc.sub : r.code === '999902' ? G.lOpen : r.code === '999903' ? lt : G.inc.by[r.code] || 0;
+        const cmp = l !== null && r.code !== '999902';
+        return `<tr${r.special || r.level === 0 ? g : ''}${!r.special && r.level < 2 ? ' class="b"' : ''}><td class="cd">${esc(r.code)}</td>${nameTd(r)}${nTd(r.B)}${nTd(l)}${nTd(r.C)}<td class="r" align="right">${cmp ? growth(r.C, l, base) : ''}</td><td class="r" align="right">${esc(r.rate)}</td>${cmp ? neg(r.C - l) : td('')}</tr>`;
+      };
+      const tops = k => G.R[k].rows.filter(r => !r.special && r.level === 0), ti = tops('inc'), to = tops('exp');
+      const lines = Array.from({ length: Math.max(ti.length, to.length) }, (_, i) => `<tr>${ti[i] ? td(esc(ti[i].name)) + nTd(ti[i].C) : e2}${to[i] ? td(esc(to[i].name)) + nTd(to[i].C) : e2}</tr>`).join('');
+      pages.push(`<h2 class="big">${boardTitle(B)}</h2>${sign ? signBox() : ''}${cap}<table class="pt"><thead><tr><th>코드</th><th>분류항목</th><th>예산</th><th>${yy}년 동월결산</th><th>기간결산</th><th>작년대비</th><th>달성률</th><th>차액<br><small>(금년도-작년도)</small></th></tr></thead>
+        <tbody>${G.R.inc.rows.map(row).join('')}</tbody></table>
+        ${L ? `<p class="ft">${yy}년 동월결산 기간 : ${compact(B.lf)}~${compact(B.lt)} · 작년대비 = (올해 − 작년) ÷ ${base === 'ty' ? '올해' : '작년'} · 달성률 = 올해 누계 ÷ 예산</p>` : ''}
+        <h2>${esc(G.name)} 상황보고서${range}</h2><div class="four"><table class="pt"><thead><tr><th>수입항목</th><th>금액</th><th>지출항목</th><th>금액</th></tr></thead><tbody>${lines}
+        <tr${g}>${td('수입합계')}${nTd(G.inS)}${td('지출합계')}${nTd(G.outS)}</tr><tr${g}>${td('이월금')}${nTd(G.open)}${td('현금잔고')}${nTd(G.close)}</tr><tr${g}>${td('수입총계')}${nTd(G.inS + G.open)}${td('지출총계')}${nTd(G.outS + G.close)}</tr></tbody></table></div>`);
+    }
+    const mid = [];
+    if (on('o')) B.books.filter(b => !b.isMain).forEach(b => {
+      const split = memo && /특별/.test(b.name), I = boardLines(b, 'in', split), O2 = boardLines(b, 'out', split), last = b.last.length > 0;
+      const cell = r => r ? td(esc(r.name)) + nTd(r.C) + nTd(last ? r.L : null) : e2 + td('');
+      const sum = (now, old) => nTd(now) + `<td class="r" align="right">${last ? `${won(old)}${growth(now, old, base) ? ` <small>(${growth(now, old, base)})</small>` : ''}` : ''}</td>`;
+      mid.push(`<div class="keep six"><h2>${esc(b.name)} 상황보고서${range}</h2><table class="pt"><thead><tr><th>수입항목</th><th>금액</th><th>${yy}년 동월</th><th>지출항목</th><th>금액</th><th>${yy}년 동월</th></tr></thead><tbody>
+        ${Array.from({ length: Math.max(I.length, O2.length, 1) }, (_, i) => `<tr>${cell(I[i])}${cell(O2[i])}</tr>`).join('')}
+        <tr${g}>${td('수입합계')}${sum(b.inS, b.inc.sub)}${td('지출합계')}${sum(b.outS, b.exp.sub)}</tr>
+        <tr${g}>${td('이월금')}${nTd(b.open)}${td('')}${td('현금잔고')}${nTd(b.close)}${td('')}</tr><tr${g}>${td('수입총계')}${nTd(b.inS + b.open)}${td('')}${td('지출총계')}${nTd(b.outS + b.close)}${td('')}</tr></tbody></table></div>`);
+    });
+    if (on('s')) {
+      const T = k => B.books.reduce((t, b) => t + b[k], 0);
+      mid.push(`<div class="keep five"><h2>회계별 요약${range}</h2><table class="pt"><thead><tr><th>구분</th><th>전 보고시 이월금</th><th>수입</th><th>지출</th><th>잔액</th></tr></thead><tbody>
+        ${B.books.map(b => `<tr>${td(esc(b.name))}${nTd(b.open)}${nTd(b.inS)}${nTd(b.outS)}${nTd(b.close)}</tr>`).join('')}
+        <tr class="b"${g}>${td('합계')}${nTd(T('open'))}${nTd(T('inS'))}${nTd(T('outS'))}${nTd(T('close'))}</tr></tbody></table></div>`);
+    }
+    if (mid.length) pages.push(mid.join(''));
+    if (on('e')) pages.push(`<h2>${esc(G.name)} 지출 내역</h2>${cap}<table class="pt"><thead><tr><th>코드</th><th>분류항목</th><th>예산</th><th>이전결산누계</th><th>기간결산</th><th>결산누계</th><th>집행률</th><th>차액</th></tr></thead>
+      <tbody>${G.R.exp.rows.map(r => `<tr${r.special || r.level === 0 ? g : ''}><td class="cd">${esc(r.code)}</td>${nameTd(r)}${nTd(r.B)}${nTd(r.P)}${nTd(r.C)}${nTd(r.T)}<td class="r" align="right">${esc(r.rate)}</td>${neg(r.diff)}</tr>`).join('')}</tbody></table>`);
+    return `<div class="bs">${pages.join('<div class="pbk"></div>')}</div>`;
+  }
+  // 인쇄물에는 넣지 않고 화면에만 알리는 것
+  function boardNotes(B) {
+    const n = [];
+    if (!B.hasLast) n.push(`<b>${B.lf.slice(0, 4)}년 같은 기간(${compact(B.lf)}~${compact(B.lt)}) 기록이 앱에 없어</b> 작년 칸을 비워 두었습니다. 디모데의 그해 자료를 [옛 자료 가져오기]로 넣으면 채워집니다.`);
+    else {
+      const no = B.books.filter(b => !b.last.length && b.cur.length).map(b => esc(b.name));
+      if (no.length) n.push(`작년 같은 기간 기록이 없는 회계: ${no.join(', ')}`);
+      if (B.main.lOpen === null) n.push('일반회계 작년 전기이월이 앱에 없어, 총액 줄의 작년 금액을 비워 두었습니다.');
+    }
+    B.books.forEach(b => [['in', '수입', b.inc], ['out', '지출', b.exp]].forEach(([, t, x]) => {
+      if (b.isMain && t === '지출') return;                                       // 일반 지출은 작년과 비교하지 않음
+      if (x.gone.length) n.push(`${esc(b.name)} ${t}: 작년에만 있던 항목 ${x.gone.map(i => `${esc(i.name)} ${won(i.v)}원`).join(', ')}. 작년 합계에는 들어 있습니다.`);
+      if (x.renamed.length) n.push(`${esc(b.name)} ${t}: 같은 코드인데 이름이 바뀐 항목 ${x.renamed.map(i => `${esc(i.from)} → ${esc(i.to)}`).join(', ')}. 같은 항목이 맞는지 봐 주세요.`);
+    }));
+    return n.length ? `<div class="fin-panel" style="text-align:left"><b>☞ 확인해 볼 것</b><br>${n.map(x => '· ' + x).join('<br>')}</div>` : '';
+  }
+  async function viewBoard(m) {
+    if (!st.brd) {                                                                 // 처음에는 가장 최근에 끝난 두 달
+      const t = toDate(today()); let y = t.getFullYear(), k = Math.floor(t.getMonth() / 2);
+      if (today() < lastSundayIn(monthEnd(y, k * 2 + 2))) { k--; if (k < 0) { k = 5; y--; } }
+      const from = `${y}-${pad(k * 2 + 1)}-01`, to = monthEnd(y, k * 2 + 2);
+      const o = ls.get('gj_fin_board', {}) || {};
+      st.brd = { from, to, last: lastYearOf(from, to), B: null, sign: !!o.sign, base: o.base === 'ty' ? 'ty' : 'ly', memo: o.memo !== false, parts: o.parts || {} };
+    }
+    const s = st.brd, pairs = [1, 3, 5, 7, 9, 11];
+    m.innerHTML = `${title('전재정보고용 출력 (제직회)')}
+      <div class="fin-note">제직회 재정보고 양식을 <b>모든 회계</b> 한꺼번에 만듭니다. 기간만 고르고 <b>[만들기]</b>를 누르세요. 작년 같은 기간도 저절로 찾아 비교합니다.</div>
+      <table class="fin-form"><tr><th>기간</th><td><select class="fi" data-y>${fySelect(+s.from.slice(0, 4))}</select>
+          ${pairs.map(a => `<button class="fb fb-blue" data-pair="${a}">${a}-${a + 1}월</button>`).join(' ')}
+          <i class="fin-br"></i><span class="fin-brd"><input class="fi fi-date" data-from value="${compact(s.from)}" aria-label="시작 날짜"> ~ <input class="fi fi-date" data-to value="${compact(s.to)}" aria-label="끝 날짜"></span></td></tr>
+        <tr><th>작년 기간</th><td><input class="fi fi-date" data-lf value="${compact(s.last[0])}" aria-label="작년 시작 날짜"> ~ <input class="fi fi-date" data-lt value="${compact(s.last[1])}" aria-label="작년 끝 날짜"> <span class="fin-hint">위 기간을 고르면 저절로 맞춰집니다.</span></td></tr>
+        <tr><th>작년대비 계산</th><td><label class="fin-chk"><input type="radio" name="brbase" value="ly" ${s.base === 'ly' ? 'checked' : ''}>작년 금액 기준</label> <label class="fin-chk"><input type="radio" name="brbase" value="ty" ${s.base === 'ty' ? 'checked' : ''}>올해 금액 기준(예전 엑셀 방식)</label></td></tr>
+        <tr><th>넣을 것</th><td>${BR_PARTS.map(([k, l]) => `<label class="fin-chk"><input type="checkbox" data-part="${k}" ${s.parts[k] !== false ? 'checked' : ''}>${l}</label>`).join(' ')}
+          <i class="fin-br"></i><label class="fin-chk"><input type="checkbox" data-o="memo" ${s.memo ? 'checked' : ''}>특별회계는 비고(적요)별로 나누기</label> <label class="fin-chk"><input type="checkbox" data-o="sign" ${s.sign ? 'checked' : ''}>결재란</label></td></tr></table>
+      <div class="fin-actions"><button class="fb fb-red" data-go2>만들기</button> <button class="fb fb-gray" data-print>인쇄</button> <button class="fb fb-green" data-xls>엑셀 저장</button></div>
+      <div data-notes></div>
+      <div class="fin-report fin-wkb" data-out><div class="fin-panel">기간을 고르고 [만들기]를 누르세요.</div></div>${footer()}`;
+    const el = x => $(x, m), val = k => parseDay(el(`[data-${k}]`).value);
+    const save = () => ls.set('gj_fin_board', { sign: s.sign, base: s.base, memo: s.memo, parts: s.parts });
+    const draw = () => { el('[data-notes]').innerHTML = boardNotes(s.B); el('[data-out]').innerHTML = prWrap(boardHtml(s.B, s)); };
+    const same = () => s.B && s.B.from === val('from') && s.B.to === val('to') && s.B.lf === val('lf') && s.B.lt === val('lt');
+    const setP = (a, b) => { s.from = a; s.to = b; s.last = lastYearOf(a, b); el('[data-from]').value = compact(a); el('[data-to]').value = compact(b); el('[data-lf]').value = compact(s.last[0]); el('[data-lt]').value = compact(s.last[1]); };
+    const run = async () => {
+      const a = val('from'), b = val('to'), c = val('lf'), d = val('lt');
+      if (!a || !b || a > b || !c || !d || c > d) return toast('기간을 확인해 주세요 (예: 20270101)');
+      const fy = fyOf(a);
+      if (fyOf(b) !== fy) return toast('기간은 한 회계연도 안에서 골라 주세요');
+      if (fyOf(c) !== fyOf(d) || d >= a) return toast('작년 기간을 확인해 주세요');
+      s.from = a; s.to = b; s.last = [c, d];
+      busy(true);
+      try { s.B = await buildBoard(fy, a, b, c, d); draw(); } catch (e) { toast(e.message); } finally { busy(false); }
+    };
+    $$('[data-pair]', m).forEach(x => x.addEventListener('click', () => { const y = +el('[data-y]').value, a = +x.dataset.pair; setP(`${y}-${pad(a)}-01`, monthEnd(y, a + 1)); run(); }));
+    ['from', 'to'].forEach(k => el(`[data-${k}]`).addEventListener('change', () => { const a = val('from'), b = val('to'); if (a && b && a <= b) setP(a, b); }));
+    $$('[name=brbase]', m).forEach(x => x.addEventListener('change', () => { s.base = x.value; save(); if (s.B) draw(); }));
+    $$('[data-part]', m).forEach(x => x.addEventListener('change', () => { s.parts = { ...s.parts, [x.dataset.part]: x.checked }; save(); if (s.B) draw(); }));
+    $$('[data-o]', m).forEach(x => x.addEventListener('change', () => { s[x.dataset.o] = x.checked; save(); if (s.B) draw(); }));
+    el('[data-go2]').addEventListener('click', run);
+    const ready = () => { if (!same()) { toast('먼저 [만들기]를 눌러 주세요'); return false; } if (BR_PARTS.every(([k]) => s.parts[k] === false)) { toast('넣을 것을 하나 이상 골라 주세요'); return false; } return true; };
+    el('[data-print]').addEventListener('click', () => { if (ready()) printHtml(boardTitle(s.B), prWrap(boardHtml(s.B, s))); });
+    el('[data-xls]').addEventListener('click', () => { if (ready()) downloadHtmlXls(`재정보고_${compact(s.B.from)}-${compact(s.B.to)}`, boardHtml(s.B, s)); });
+    if (s.B && same()) draw();
   }
 
   /* ====================== 옛 자료 가져오기 (지금 쓰던 재정 프로그램의 엑셀) ======================
@@ -3589,6 +3777,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         <ul><li><b>기간단위검색(결산)</b>: 회계년도와 기간을 고르고 [검색]. 예전 결산서와 같은 모양·같은 계산(이전결산누계·기간결산·결산누계·예산 대비 %·차액·전기이월·차기이월)으로 나옵니다.
             <b>[기간선택]</b>을 누르면 기간선택 창이 열립니다. 왼쪽 연도 목록에서 해를 고르고 <b>1/4분기·상반기·전체·1월~12월</b>을 누르거나, <b>오늘·이번주·당월</b>을 누릅니다. 양옆 <b>&lt; &gt;</b>는 하루·한 주·한 달씩 앞뒤로 옮깁니다. 이번주는 일요일 시작/월요일 시작을 고를 수 있습니다. 누르면 바로 검색되고, <b>☐ 계속검색</b>에 체크하면 창이 열린 채로 남아 이것저것 바꿔 볼 수 있습니다.</li>
           <li><b>결산 [인쇄]</b>: 누르면 인쇄할 모양을 고르는 창이 나옵니다. 정식 인쇄(이전결산누계 포함/빼고, 수입만, 지출만), 상황 보고서(맨 위 항목만 / 두 단계까지, 수입·지출을 한 장에), 상세 인쇄(결산서 + 기록 한 줄씩), 헌금항목별 교인목록(배우자·비고 포함 고르기), 수입내역서, 지출내역서, 월간보고서 중에서 고르고 <b>[실행]</b>을 누릅니다. <b>☐ 결재라인 숨기기</b>에 체크하면 결재란 없이 인쇄합니다. 마지막에 고른 것을 기억합니다.</li>
+          <li><b>전재정보고용 출력(제직회)</b>: 제직회 재정보고 양식을 <b>모든 회계</b> 한꺼번에 만듭니다. <b>1-2월 … 11-12월</b>을 누르면 바로 나옵니다. 일반회계 수입(작년 같은 기간과 비교)·상황보고서, 다른 회계 상황보고서, 회계별 요약, 일반회계 지출 내역 순서이고 넣을 것을 고를 수 있습니다. 작년 기간은 저절로 맞춰지며 고칠 수 있습니다. 작년 칸은 <b>작년 기록이 앱에 있어야</b> 채워집니다.</li>
           <li><b>주간 재정장부(전체 인쇄)</b>: 한 주(주일~토요일)의 <b>모든 회계</b>(일반·건축·장학·선교 …)를 한 번에 인쇄합니다. 회계별 요약(지난주까지 잔액·이번 주 수입·지출·잔액) 다음에, 회계마다 수입은 항목별로 ‘헌금자 (배우자) 금액’을 세 칸씩 나란히 적고 항목 합계 옆에 <b>온라인·오프라인 합계</b>를 따로 적습니다(온라인 입금은 이름 옆 <b>✔</b>). 지출은 날짜·분류항목·금액·적요, 항목 합계, 소계·누계가 나옵니다. 회계마다 새 쪽으로 넘기지 않고 이어서 인쇄해 종이를 아낍니다. 그 주 입력을 모두 마친 뒤 주일 날짜를 넣고 [만들기] → [인쇄]. 아무 날짜를 넣어도 그 주 주일로 맞춰지고, ◀ 지난 주 / 다음 주 ▶로 옮길 수 있습니다. 결재란·배우자는 넣을지 고를 수 있습니다.</li>
           <li><b>분개장검색</b>: 날짜 순서로 수입·지출을 한 줄씩 봅니다.</li>
           <li><b>현금출납장</b>: 날짜별 들어온 돈, 나간 돈, 남은 돈(잔액)을 봅니다.</li>
