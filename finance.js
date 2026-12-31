@@ -1787,7 +1787,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       <div class="fin-note">제직회 재정보고 양식을 <b>모든 회계</b> 한꺼번에 만듭니다. 기간만 고르고 <b>[만들기]</b>를 누르세요. 작년 같은 기간도 저절로 찾아 비교합니다.</div>
       <table class="fin-form"><tr><th>기간</th><td><select class="fi" data-y>${fySelect(+s.from.slice(0, 4))}</select>
           ${pairs.map(a => `<button class="fb fb-blue" data-pair="${a}">${a}-${a + 1}월</button>`).join(' ')}
-          <i class="fin-br"></i><span class="fin-brd"><input class="fi fi-date" data-from value="${compact(s.from)}" aria-label="시작 날짜"> ~ <input class="fi fi-date" data-to value="${compact(s.to)}" aria-label="끝 날짜"></span></td></tr>
+          <i class="fin-br"></i><span class="fin-brd"><input class="fi fi-date" data-from value="${compact(s.from)}" aria-label="시작 날짜"> ~ <input class="fi fi-date" data-to value="${compact(s.to)}" aria-label="끝 날짜"></span> <button class="fb fb-blue" data-pbtn>기간선택</button></td></tr>
         <tr><th>작년 기간</th><td><input class="fi fi-date" data-lf value="${compact(s.last[0])}" aria-label="작년 시작 날짜"> ~ <input class="fi fi-date" data-lt value="${compact(s.last[1])}" aria-label="작년 끝 날짜"> <span class="fin-hint">위 기간을 고르면 저절로 맞춰집니다.</span></td></tr>
         <tr><th>작년대비 계산</th><td><label class="fin-chk"><input type="radio" name="brbase" value="ly" ${s.base === 'ly' ? 'checked' : ''}>작년 금액 기준</label> <label class="fin-chk"><input type="radio" name="brbase" value="ty" ${s.base === 'ty' ? 'checked' : ''}>올해 금액 기준(예전 엑셀 방식)</label></td></tr>
         <tr><th>넣을 것</th><td>${BR_PARTS.map(([k, l]) => `<label class="fin-chk"><input type="checkbox" data-part="${k}" ${s.parts[k] !== false ? 'checked' : ''}>${l}</label>`).join(' ')}
@@ -1815,6 +1815,15 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
       try { s.B = await buildBoard(fy, a, b, c, d); draw(); } catch (e) { toast(e.message); } finally { busy(false); }
     };
     $$('[data-pair]', m).forEach(x => x.addEventListener('click', () => { const y = +el('[data-y]').value, a = +x.dataset.pair; setP(`${y}-${pad(a)}-01`, monthEnd(y, a + 1)); run(); }));
+    // 기간선택 창: 결산 화면과 같음. 고른 기간의 회계연도로 맞추고, 넘으면 그 안으로 줄임
+    el('[data-pbtn]').addEventListener('click', () => {
+      const a0 = val('from') || s.from;
+      openPeriodPicker({ fy: fyOf(a0), from: a0, onPick: ([a, b], fyHint) => {
+        const fy = fyHint || fyOf(a), [fa, fz] = fyRange(fy), x = a < fa ? fa : a, z = b > fz ? fz : b, y = x.slice(0, 4), sel = el('[data-y]');
+        if (!$$('option', sel).some(o => o.textContent === y)) sel.insertAdjacentHTML('beforeend', `<option>${y}</option>`);
+        sel.value = y; setP(x, z); run();
+      } });
+    });
     ['from', 'to'].forEach(k => el(`[data-${k}]`).addEventListener('change', () => { const a = val('from'), b = val('to'); if (a && b && a <= b) setP(a, b); }));
     $$('[name=brbase]', m).forEach(x => x.addEventListener('change', () => { s.base = x.value; save(); if (s.B) draw(); }));
     $$('[data-part]', m).forEach(x => x.addEventListener('change', () => { s.parts = { ...s.parts, [x.dataset.part]: x.checked }; save(); if (s.B) draw(); }));
@@ -3804,7 +3813,7 @@ ${rows.map(r => `<tr>${r.map((v, i) => cell(head[i].num ? (Number(v) || 0) : v, 
         <ul><li><b>기간단위검색(결산)</b>: 회계년도와 기간을 고르고 [검색]. 예전 결산서와 같은 모양·같은 계산(이전결산누계·기간결산·결산누계·예산 대비 %·차액·전기이월·차기이월)으로 나옵니다.
             <b>[기간선택]</b>을 누르면 기간선택 창이 열립니다. 왼쪽 연도 목록에서 해를 고르고 <b>1/4분기·상반기·전체·1월~12월</b>을 누르거나, <b>오늘·이번주·당월</b>을 누릅니다. 양옆 <b>&lt; &gt;</b>는 하루·한 주·한 달씩 앞뒤로 옮깁니다. 이번주는 일요일 시작/월요일 시작을 고를 수 있습니다. 누르면 바로 검색되고, <b>☐ 계속검색</b>에 체크하면 창이 열린 채로 남아 이것저것 바꿔 볼 수 있습니다.</li>
           <li><b>결산 [인쇄]</b>: 누르면 인쇄할 모양을 고르는 창이 나옵니다. 정식 인쇄(이전결산누계 포함/빼고, 수입만, 지출만), 상황 보고서(맨 위 항목만 / 두 단계까지, 수입·지출을 한 장에), 상세 인쇄(결산서 + 기록 한 줄씩), 헌금항목별 교인목록(배우자·비고 포함 고르기), 수입내역서, 지출내역서, 월간보고서 중에서 고르고 <b>[실행]</b>을 누릅니다. <b>☐ 결재라인 숨기기</b>에 체크하면 결재란 없이 인쇄합니다. 마지막에 고른 것을 기억합니다.</li>
-          <li><b>전재정보고용 출력(제직회)</b>: 제직회 재정보고 양식을 <b>모든 회계</b> 한꺼번에 만듭니다. <b>1-2월 … 11-12월</b>을 누르면 바로 나옵니다. 일반회계 수입(작년 같은 기간과 비교)·상황보고서, 다른 회계 상황보고서, 회계별 요약, 일반회계 지출 내역 순서이고 넣을 것을 고를 수 있습니다. 작년 기간은 저절로 맞춰지며 고칠 수 있습니다. 작년 칸은 <b>작년 기록이 앱에 있어야</b> 채워집니다.</li>
+          <li><b>전재정보고용 출력(제직회)</b>: 제직회 재정보고 양식을 <b>모든 회계</b> 한꺼번에 만듭니다. <b>1-2월 … 11-12월</b>을 누르면 바로 나옵니다. 분기·반기·한 달·전체는 <b>[기간선택]</b>에서 고릅니다. 일반회계 수입(작년 같은 기간과 비교)·상황보고서, 다른 회계 상황보고서, 회계별 요약, 일반회계 지출 내역 순서이고 넣을 것을 고를 수 있습니다. 작년 기간은 저절로 맞춰지며 고칠 수 있습니다. 작년 칸은 <b>작년 기록이 앱에 있어야</b> 채워집니다.</li>
           <li><b>주간 재정장부(전체 인쇄)</b>: 한 주(주일~토요일)의 <b>모든 회계</b>(일반·건축·장학·선교 …)를 한 번에 인쇄합니다. 회계별 요약(지난주까지 잔액·이번 주 수입·지출·잔액) 다음에, 회계마다 수입은 항목별로 ‘헌금자 (배우자) 금액’을 세 칸씩 나란히 적고 항목 합계 옆에 <b>온라인·오프라인 합계</b>를 따로 적습니다(온라인 입금은 이름 옆 <b>✔</b>). 지출은 날짜·분류항목·금액·적요, 항목 합계, 소계·누계가 나옵니다. 회계마다 새 쪽으로 넘기지 않고 이어서 인쇄해 종이를 아낍니다. 그 주 입력을 모두 마친 뒤 주일 날짜를 넣고 [만들기] → [인쇄]. 아무 날짜를 넣어도 그 주 주일로 맞춰지고, ◀ 지난 주 / 다음 주 ▶로 옮길 수 있습니다. 결재란·배우자는 넣을지 고를 수 있습니다.</li>
           <li><b>분개장검색</b>: 날짜 순서로 수입·지출을 한 줄씩 봅니다.</li>
           <li><b>현금출납장</b>: 날짜별 들어온 돈, 나간 돈, 남은 돈(잔액)을 봅니다.</li>
